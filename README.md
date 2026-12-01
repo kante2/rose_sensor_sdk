@@ -10,12 +10,7 @@ Jetson에서 Unitree SDK2로 DDS 도메인 `0`의 `rt/lowstate`를 구독합니�
 | `src/unitree_go/` | ROS 2에서 `unitree_go/msg/LowState`를 쓰기 위한 메시지 패키지 |
 | `src/go2_lowstate.cpp` | Go2 상태 수신기 |
 
-두 의존성 소스는 이 Jetson의 `src/`에 있으며 Git에서는 제외됩니다. 새 체크아웃에서 폴더가 없다면 저장소 루트에서 아래 명령으로 준비하세요. 두 번째 명령은 Jetson에 이미 있는 `~/unitree_ros2`에서 메시지 패키지만 복사합니다.
-
-```bash
-git clone https://github.com/unitreerobotics/unitree_sdk2.git src/unitree_sdk2
-cp -a "$HOME/unitree_ros2/cyclonedds_ws/src/unitree/unitree_go" src/unitree_go
-```
+두 의존성 소스는 저장소에 포함되어 있습니다. SDK2는 공식 `unitree_sdk2` 커밋 `b7fec60`, 메시지 패키지는 공식 `unitree_ros2` 커밋 `668d1ec`에서 가져왔습니다.
 
 ## C++ 수신기 빌드
 
@@ -55,18 +50,10 @@ ros2 interface show unitree_go/msg/LowState
 
 ## Go2와 Livox MID-360 함께 수신
 
-MID-360 드라이버 소스는 `src/livox_ros_driver2/`, Livox SDK는
-`src/Livox-SDK2/`에 둡니다. 드라이버는 빌드할 때 바로 옆의 SDK를
-함께 컴파일합니다. 이 Jetson에는 두 폴더가 이미 준비되어 있습니다.
-새 체크아웃에서 소스가 없다면 저장소 루트에서 다음 명령을 실행하세요.
-
-```bash
-mkdir -p build
-git clone --single-branch --branch LiDAR \
-  https://github.com/hajaemingood/lidar-camera-odometry.git build/lidar-camera-odometry-upstream
-cp -a build/lidar-camera-odometry-upstream/src/livox_ros_driver2 \
-  build/lidar-camera-odometry-upstream/src/Livox-SDK2 src/
-```
+MID-360 드라이버와 SDK 소스는 각각 `src/livox_ros_driver2/`와
+`src/Livox-SDK2/`에 포함되어 있습니다. 드라이버는 빌드할 때 옆 폴더의 SDK를
+함께 컴파일합니다. 두 소스는 `hajaemingood/lidar-camera-odometry`의
+`LiDAR` 브랜치 커밋 `864d13a`에서 가져왔습니다.
 
 드라이버를 빌드합니다.
 
