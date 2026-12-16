@@ -1,4 +1,10 @@
-# Unitree Go2 상태 수신
+# ROSE Sensor SDK
+
+Jetson에서 ROS 2 Humble로 센서 데이터를 발행합니다. Go2와 Scout의
+[`rose_navigation` 연결](#navigation-센서-발행)에는 MID-360 드라이버만 필요합니다.
+아래의 Unitree SDK2 빌드는 Go2 상태를 수신할 때 사용합니다.
+
+## Unitree Go2 상태 수신
 
 Jetson에서 Unitree SDK2로 DDS 도메인 `0`의 `rt/lowstate`를 구독합니다. 이 토픽은 ROS 2에서 `/lowstate`로 표시됩니다. 수신기는 전체 LowState 메시지를 Jetson의 `/go2/lowstate` 토픽으로 계속 발행합니다. 모터 명령은 발행하지 않습니다.
 
@@ -48,7 +54,7 @@ source build/ros-install/local_setup.bash
 ros2 interface show unitree_go/msg/LowState
 ```
 
-## Go2와 Livox MID-360 함께 수신
+## Livox MID-360 드라이버 빌드
 
 MID-360 드라이버와 SDK 소스는 각각 `src/livox_ros_driver2/`와
 `src/Livox-SDK2/`에 포함되어 있습니다. 드라이버는 빌드할 때 옆 폴더의 SDK를
@@ -58,7 +64,7 @@ MID-360 드라이버와 SDK 소스는 각각 `src/livox_ros_driver2/`와
 드라이버를 빌드합니다.
 
 ```bash
-sudo apt install libpcl-dev ros-humble-pcl-conversions
+sudo apt install libpcl-dev ros-humble-pcl-conversions ros-humble-rmw-cyclonedds-cpp
 source /opt/ros/humble/setup.bash
 colcon --log-base build/livox-log build \
   --base-paths src/livox_ros_driver2 \
@@ -71,6 +77,62 @@ Jetson의 MID-360 수신 IP는 `enP8p1s0`에 설정된 `192.168.1.50`입니다.
 다르면 [MID-360 설정](src/launch/config/mid360.json)의 `lidar_configs[0].ip`를
 수정하세요. Go2와 MID-360을 한 포트에 연결하는 경우 두 센서가 같은 유선
 스위치에 연결되어 있어야 합니다.
+
+## Navigation 센서 발행
+
+Go2와 Scout 모두 [MID-360 드라이버 빌드](#livox-mid-360-드라이버-빌드) 후 Jetson의
+SDK 루트에서 다음 명령을 실행합니다. 같은 센서의 다른 Livox 드라이버는 먼저 종료하세요.
+
+```bash
+./sh_folder/publish_navigation_data.sh
+```
+
+| 실행 스크립트 | ROS 도메인 | LiDAR | IMU |
+| --- | --- | --- | --- |
+| `publish_navigation_data.sh` | `1` | `/lidar/scan` · `livox_ros_driver2/msg/CustomMsg` | `/imu/data` · `sensor_msgs/msg/Imu` |
+| `publish_mid360_data.sh` | `0` | `/livox/lidar` · `sensor_msgs/msg/PointCloud2` | `/livox/imu` · `sensor_msgs/msg/Imu` |
+
+Navigation 모드는 Go2 상태 수신기나 구동기를 실행하지 않습니다.
+`local_ip`는 PC와 통신하는 **Jetson의 Wi-Fi 주소**입니다. 센서 수신용 유선 주소와
+LiDAR 주소는 [mid360.json](src/launch/config/mid360.json)에서 관리합니다.
+아래는 기본값을 명시한 예입니다. 별도 설정 파일은 `lidar_config:=/절대경로/mid360.json`으로 지정할 수 있습니다.
+
+```bash
+./sh_folder/publish_navigation_data.sh local_ip:=192.168.0.54 domain_id:=1
+```
+
+PC에서는 같은 네트워크의 `rose_navigation` Docker 컨테이너에서 두 토픽을 확인합니다.
+`domain_id`를 변경했다면 PC의 `ROS_DOMAIN_ID`도 같은 값으로 맞춥니다.
+
+```bash
+export ROS_DOMAIN_ID=1 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+ros2 topic echo /lidar/scan livox_ros_driver2/msg/CustomMsg --field point_num --once
+ros2 topic echo /imu/data sensor_msgs/msg/Imu --field angular_velocity --once
+```
+
+Humble과 Jazzy를 함께 사용할 때 노드 이름이 `_NODE_NAME_UNKNOWN_`으로 표시되거나
+Cyclone DDS에 `serdata.cpp` 경고가 나타날 수 있습니다. 이 경우 위 두 명령으로
+PC가 실제로 받는 센서 값을 확인하세요.
+
+`rose_bringup`이 설치된 PC에서 아래 명령으로 구동 브리지를 끄고 SLAM을 확인합니다.
+Scout에서는 `robot:=scout`을 사용합니다.
+
+```bash
+ros2 launch rose_bringup navigation.launch.py robot:=go2 drive:=false rviz:=false
+```
+
+### 장비 없이 실행 설정 확인
+
+드라이버 빌드 후 SDK 루트에서 아래 테스트를 실행하면 센서 프로세스를 시작하지 않고
+두 모드의 토픽, 메시지 형식 설정, 도메인, Go2 수신기 실행 여부를 확인합니다.
+
+```bash
+source /opt/ros/humble/setup.bash
+source build/livox-install/local_setup.bash
+python3 -m unittest discover -s tests -v
+```
+
+## Go2와 Livox MID-360 함께 수신
 
 ```bash
 source /opt/ros/humble/setup.bash
