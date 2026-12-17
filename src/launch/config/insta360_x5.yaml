@@ -1,0 +1,8 @@
+/camera/insta360_x5_node:
+  ros__parameters:
+    frame_id: insta360_link
+    # 2880x1440 full sphere -> center 2880x960 -> 1920x640.
+    # Keep output_height = round(output_width * vertical_fov_deg / 360).
+    output_width: 1920
+    output_height: 640
+    vertical_fov_deg: 120.0

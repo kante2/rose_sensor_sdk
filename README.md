@@ -4,6 +4,95 @@ Jetson에서 ROS 2 Humble로 센서 데이터를 발행합니다. Go2와 Scout�
 [`rose_navigation` 연결](#navigation-센서-발행)에는 MID-360 드라이버만 필요합니다.
 아래의 Unitree SDK2 빌드는 Go2 상태를 수신할 때 사용합니다.
 
+## Insta360 X5 단독 영상 발행
+
+X5를 USB 데이터 케이블로 연결하고 카메라에서 **Webcam 모드**를 선택합니다.
+이 드라이버는 UVC와 GStreamer를 사용하므로 Insta360 Camera SDK가 필요 없습니다.
+아래 명령은 `rose_sensor_sdk`에서 실행합니다. LiDAR, IMU, Navigation은 시작하지 않습니다.
+
+### 빌드와 실행
+
+Ubuntu 22.04와 ROS 2 Humble에서 처음 빌드할 때 필요한 패키지를 설치합니다.
+
+```bash
+sudo apt install libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+  gstreamer1.0-plugins-base gstreamer1.0-plugins-good v4l-utils \
+  ros-humble-diagnostic-updater ros-humble-rosidl-default-generators \
+  ros-humble-ament-cmake-gtest
+./sh_folder/build_insta360.sh
+./sh_folder/publish_insta360_data.sh
+```
+
+빌드 결과는 `build/insta360-install`에 생성됩니다. 실행 스크립트는 X5의 캡처 장치를
+찾아 가능하면 `/dev/v4l/by-id` 경로로 엽니다. 자동 감지에 실패하거나 X5가 여러 대이면
+아래와 같이 장치를 확인하고 지정합니다. 예시의 `/dev/video2`를 실제 장치로 바꾸세요.
+MJPG 2880×1440, 30 fps 지원 여부와 현재 사용자의 장치 접근 권한도 확인하세요.
+
+```bash
+v4l2-ctl --list-devices
+v4l2-ctl --device=/dev/video2 --list-formats-ext
+./sh_folder/publish_insta360_data.sh device:=/dev/video2
+```
+
+자동 감지 오류가 발생하면 다음 순서로 확인합니다.
+
+1. `No Insta360 device detected on USB`가 나오면 `lsusb`에서 연결을 확인합니다.
+   X5의 전원을 켠 상태에서 데이터 전송이 되는 케이블로 PC에 직접 연결합니다.
+   연결 전후 USB 목록이 같으면 케이블과 USB 포트를 바꿔 봅니다.
+2. `Insta360 USB device detected, but no X5 video capture interface`가 나오면
+   카메라에서 Webcam 모드를 선택하고 `v4l2-ctl --list-devices`로 확인합니다.
+   내장 웹캠의 장치 번호를 지정하면 X5 영상이 나오지 않습니다.
+3. X5 캡처 장치가 나타나면 발행 스크립트를 다시 실행합니다.
+
+### 출력과 설정
+
+| 항목 | 기본값 |
+| --- | --- |
+| 토픽과 타입 | `/camera/image` · `sensor_msgs/msg/Image` |
+| 영상 | `bgr8` · 1920×640 · 행당 5760바이트 · 목표 30 Hz |
+| QoS | Sensor Data · Best Effort · Volatile · Keep Last 5 |
+| 프레임 ID | `insta360_link` |
+| ROS 도메인 | `1` (예시 변경값 `domain_id:=7`) |
+
+기본 해상도는 기존 인식 코드의 파노라마 폭 1920px과 수직 화각 120°를 기준으로
+정했습니다. 구독 코드는 메시지의 실제 폭과 높이를 읽습니다. 입력이 360°×180°의
+정방형도법 영상이라고 가정하고 위아래 240px씩 잘라 2880×960을 만든 뒤 1920×640으로
+줄입니다. [설정 파일](src/launch/config/insta360_x5.yaml)의 폭, 높이, 수직 화각을
+함께 변경할 수 있습니다. 예를 들어 전체 구면을 유지하려면 `1920`, `960`, `180.0`을
+사용합니다. 다른 설정 파일은 `camera_config:=/절대경로/insta360_x5.yaml`로 지정합니다.
+타임스탬프는 영상 처리 후 ROS 메시지를 만드는 시각입니다.
+
+다른 터미널에서 확인합니다. 기존 Navigation RViz 설정의 Image 표시가 Reliable이면
+실행 스크립트에 `reliable:=true`를 추가하거나 RViz에서 Best Effort를 선택합니다.
+
+```bash
+source /opt/ros/humble/setup.bash
+export ROS_DOMAIN_ID=1
+ros2 topic info /camera/image -v
+ros2 topic echo /camera/image --qos-reliability best_effort --once --no-arr
+ros2 topic hz /camera/image
+```
+
+### 카메라 없이 확인
+
+다음 테스트는 로컬 전용 도메인 104에서 가상 MJPEG 영상을 발행하고 61프레임을
+구독해 크기와 인코딩을 확인한 뒤 종료합니다. 수동으로 테스트 영상을 보려면
+`ROS_LOCALHOST_ONLY=1 ./sh_folder/publish_insta360_data.sh test_pattern:=true domain_id:=104`를
+실행하고 구독 터미널도 같은 환경으로 맞춥니다. 기본 실행은 카메라가 없으면 종료합니다.
+
+```bash
+source /opt/ros/humble/setup.bash
+ctest --test-dir build/insta360-build/insta360_x5_ros2 --output-on-failure
+python3 -m unittest discover -s tests -p 'test_insta360*.py'
+python3 tests/check_insta360_stream.py
+```
+
+[드라이버 소스](src/insta360_x5_ros2)는
+[asa-naki/insta360_x5_ros2 커밋 d9b27ef](https://github.com/asa-naki/insta360_x5_ros2/tree/d9b27ef285356d061ef6a324d6e876bdd57ce5a5)를
+바탕으로 수정했습니다. 모드 정의와 서비스는 유지하고 영상 출력은 단일 비압축 토픽으로
+구성했습니다. 카메라 시작과 복구는 ROS 실행 스레드에서 처리해 상태 콜백의 중복 잠금을
+제거했습니다. 원본 [Apache 2.0 라이선스](src/insta360_x5_ros2/LICENSE)를 포함합니다.
+
 ## Unitree Go2 상태 수신
 
 Jetson에서 Unitree SDK2로 DDS 도메인 `0`의 `rt/lowstate`를 구독합니다. 이 토픽은 ROS 2에서 `/lowstate`로 표시됩니다. 수신기는 전체 LowState 메시지를 Jetson의 `/go2/lowstate` 토픽으로 계속 발행합니다. 모터 명령은 발행하지 않습니다.
