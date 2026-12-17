@@ -1,8 +1,12 @@
 # ROSE Sensor SDK
 
-Jetson에서 ROS 2 Humble로 센서 데이터를 발행합니다. Go2와 Scout의
-[`rose_navigation` 연결](#navigation-센서-발행)에는 MID-360 드라이버만 필요합니다.
-아래의 Unitree SDK2 빌드는 Go2 상태를 수신할 때 사용합니다.
+Jetson에서 MID-360과 Insta360 X5를 발행합니다. PC의 내비게이션과 ROS 2 버전을
+맞추려면 [Jazzy Docker 실행 안내](docker/README.md)를 따라 `./docker/build.sh`와
+`./docker/run.sh`를 사용하세요. Docker가 센서 설정과 선택한 X5 장치를 연결합니다.
+
+아래는 호스트의 ROS 2 Humble에서 실행하는 방법입니다. 동일한 센서를 Docker와
+호스트에서 동시에 실행하지 마세요. Go2와 Scout의 [내비게이션 연결](#navigation-센서-발행)에는
+MID-360 드라이버만 필요합니다. Unitree SDK2는 Go2 상태를 수신할 때 사용합니다.
 
 ## Insta360 X5 단독 영상 발행
 

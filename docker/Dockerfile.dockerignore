@@ -1,0 +1,9 @@
+**
+!docker/entrypoint.sh
+!src/Livox-SDK2/**
+!src/livox_ros_driver2/**
+!src/insta360_x5_ros2/**
+!src/launch/**
+!tests/*.py
+**/__pycache__/
+**/*.pyc

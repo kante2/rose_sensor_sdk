@@ -1,0 +1,6 @@
+# Add only the selected X5 capture interface. LiDAR-only runs do not load this file.
+services:
+  sensors:
+    devices:
+      - "${X5_DEVICE:?Set X5_DEVICE to the X5 capture device on the Jetson}:/dev/video0:rw"
+    command: [both]

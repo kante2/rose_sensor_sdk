@@ -1,0 +1,35 @@
+name: rose-sensors
+
+services:
+  sensors:
+    image: &image ${ROSE_SENSORS_IMAGE:-rose-sensors:jazzy}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        BUILD_JOBS: ${BUILD_JOBS:-2}
+    init: true
+    network_mode: host
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      JETSON_IP: ${JETSON_IP:-}
+      ROS_DOMAIN_ID: "${ROS_DOMAIN_ID:-1}"
+      RMW_IMPLEMENTATION: rmw_cyclonedds_cpp
+    volumes:
+      - type: bind
+        source: ../src/launch/config
+        target: /sensor/src/launch/config
+        read_only: true
+        bind:
+          create_host_path: false
+    command: [lidar]
+
+  self-test:
+    image: *image
+    profiles: [test]
+    init: true
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command: [self-test]
