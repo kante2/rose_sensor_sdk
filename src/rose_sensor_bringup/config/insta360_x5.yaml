@@ -1,6 +1,8 @@
 /camera/insta360_x5_node:
   ros__parameters:
+    camera_transport: compressed  # compressed, raw or both
     frame_id: insta360_link
+    # Raw output only. Compressed frames retain the full MJPEG resolution.
     # 2880x1440 full sphere -> center 2880x960 -> 1920x640.
     # Keep output_height = round(output_width * vertical_fov_deg / 360).
     output_width: 1920

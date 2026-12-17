@@ -1,7 +1,7 @@
 // Copyright 2026
 // SPDX-License-Identifier: Apache-2.0
 // Adapted from asa-naki/insta360_x5_ros2 for ROSE: center crop, explicit
-// dimensions and stride, single appsink, serialized recovery in the ROS executor.
+// dimensions and stride, bounded appsinks, serialized recovery in the ROS executor.
 #include "insta360_x5_ros2/gst_camera.hpp"
 
 #include <gst/video/video.h>
@@ -17,6 +17,22 @@ namespace insta360_x5_ros2
 namespace
 {
 constexpr const char * kLogger = "GstCamera";
+
+// jpegparse may extrapolate PTS at 30 Hz even when UVC releases a burst of
+// buffered frames. Correct future timestamps before the tee so the raw and
+// JPEG paths share one time, independent of decode latency.
+GstPadProbeReturn check_timestamp(GstPad *, GstPadProbeInfo * info, gpointer parser)
+{
+  auto * buffer = GST_PAD_PROBE_INFO_BUFFER(info);
+  const auto now = gst_element_get_current_running_time(GST_ELEMENT(parser));
+  if (GST_CLOCK_TIME_IS_VALID(now) && GST_BUFFER_PTS(buffer) > now) {
+    buffer = gst_buffer_make_writable(buffer);
+    GST_PAD_PROBE_INFO_DATA(info) = buffer;
+    const auto dts = GST_BUFFER_DTS(buffer);
+    GST_BUFFER_PTS(buffer) = dts <= now ? dts : now;
+  }
+  return GST_PAD_PROBE_OK;
+}
 }
 
 OutputGeometry compute_output_dims(const CameraMode & mode, const GstCameraConfig & cfg)
@@ -66,13 +82,24 @@ bool GstCamera::start(const CameraMode & mode, const GstCameraConfig & cfg)
   }
   ss << " ! image/jpeg,width=" << mode.width << ",height=" << mode.height
      << ",framerate=" << mode.fps << "/1"
-     << " ! queue leaky=downstream max-size-buffers=1"
-     << " ! jpegparse ! jpegdec ! videocrop top=" << output.crop_each
-     << " bottom=" << output.crop_each
-     << " ! videoscale add-borders=false ! video/x-raw,width=" << output.width
-     << ",height=" << output.height
-     << " ! videoconvert ! video/x-raw,format=BGR"
-     << " ! appsink name=full_sink max-buffers=1 drop=true sync=false";
+     << " ! jpegparse name=parser";
+  const bool both = cfg.transport == "both";
+  if (both) {ss << " ! tee name=frames";}
+  // Independent, leaky queues keep raw decoding from delaying JPEG delivery.
+  const auto branch = both ? " frames. ! queue" : " ! queue";
+  if (cfg.transport != "raw") {
+    ss << branch << " leaky=downstream max-size-buffers=1"
+       << " ! appsink name=jpeg_sink max-buffers=1 drop=true sync=false";
+  }
+  if (cfg.transport != "compressed") {
+    ss << branch << " leaky=downstream max-size-buffers=1"
+       << " ! jpegdec ! videocrop top=" << output.crop_each
+       << " bottom=" << output.crop_each
+       << " ! videoscale add-borders=false ! video/x-raw,width=" << output.width
+       << ",height=" << output.height
+       << " ! videoconvert ! video/x-raw,format=BGR"
+       << " ! appsink name=full_sink max-buffers=1 drop=true sync=false";
+  }
 
   GError * err = nullptr;
   pipeline_ = gst_parse_launch(ss.str().c_str(), &err);
@@ -89,11 +116,20 @@ bool GstCamera::start(const CameraMode & mode, const GstCameraConfig & cfg)
     gst_object_unref(src);
   }
 
-  auto * sink = gst_bin_get_by_name(GST_BIN(pipeline_), "full_sink");
+  auto * parser = gst_bin_get_by_name(GST_BIN(pipeline_), "parser");
+  auto * pad = gst_element_get_static_pad(parser, "src");
+  gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_BUFFER, check_timestamp, parser, nullptr);
+  gst_object_unref(pad);
+  gst_object_unref(parser);
+
   GstAppSinkCallbacks callbacks{};
-  callbacks.new_sample = &GstCamera::on_new_sample_full;
-  gst_app_sink_set_callbacks(GST_APP_SINK(sink), &callbacks, this, nullptr);
-  gst_object_unref(sink);
+  callbacks.new_sample = &GstCamera::on_new_sample;
+  for (const char * name : {"jpeg_sink", "full_sink"}) {
+    if (auto * sink = gst_bin_get_by_name(GST_BIN(pipeline_), name)) {
+      gst_app_sink_set_callbacks(GST_APP_SINK(sink), &callbacks, this, nullptr);
+      gst_object_unref(sink);
+    }
+  }
 
   GstState state = GST_STATE_NULL;
   if (gst_element_set_state(pipeline_, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE ||
@@ -135,31 +171,49 @@ bool GstCamera::failed() const
   return true;
 }
 
-GstFlowReturn GstCamera::on_new_sample_full(GstAppSink * sink, gpointer user_data)
+GstFlowReturn GstCamera::on_new_sample(GstAppSink * sink, gpointer user_data)
 {
   auto * self = static_cast<GstCamera *>(user_data);
   GstSample * sample = gst_app_sink_pull_sample(sink);
   if (!sample) {return GST_FLOW_EOS;}
 
-  GstVideoInfo info;
-  GstVideoFrame frame{};
+  auto * buffer = gst_sample_get_buffer(sample);
+  auto * caps = gst_sample_get_caps(sample);
+  const auto * segment = gst_sample_get_segment(sample);
+  const auto pts = GST_BUFFER_PTS(buffer);
+  const auto sample_time = segment && segment->format == GST_FORMAT_TIME &&
+    GST_CLOCK_TIME_IS_VALID(pts) ?
+    gst_segment_to_running_time(segment, GST_FORMAT_TIME, pts) : GST_CLOCK_TIME_NONE;
+  const auto running_time = gst_element_get_current_running_time(GST_ELEMENT(sink));
+
   GstFlowReturn result = GST_FLOW_ERROR;
-  if (gst_video_info_from_caps(&info, gst_sample_get_caps(sample)) &&
-    gst_video_frame_map(&frame, &info, gst_sample_get_buffer(sample), GST_MAP_READ))
-  {
-    const FrameView view{
-      static_cast<const uint8_t *>(GST_VIDEO_FRAME_PLANE_DATA(&frame, 0)),
-      GST_VIDEO_FRAME_PLANE_STRIDE(&frame, 0),
-      GST_VIDEO_FRAME_WIDTH(&frame), GST_VIDEO_FRAME_HEIGHT(&frame)};
-    if (view.stride >= view.width * 3 && self->full_cb_) {
+  auto publish = [&](const FrameView & view) {
       try {
         self->full_cb_(view);
         result = GST_FLOW_OK;
       } catch (const std::exception & e) {
         RCLCPP_ERROR(rclcpp::get_logger(kLogger), "Publish failed: %s", e.what());
       }
+    };
+  if (caps && gst_structure_has_name(gst_caps_get_structure(caps, 0), "image/jpeg")) {
+    GstMapInfo map{};
+    if (gst_buffer_map(buffer, &map, GST_MAP_READ)) {
+      if (map.size) {publish({map.data, map.size, running_time, sample_time, 0, 0, 0});}
+      gst_buffer_unmap(buffer, &map);
     }
-    gst_video_frame_unmap(&frame);
+  } else {
+    GstVideoInfo info;
+    GstVideoFrame frame{};
+    if (caps && gst_video_info_from_caps(&info, caps) &&
+      gst_video_frame_map(&frame, &info, buffer, GST_MAP_READ))
+    {
+      const FrameView view{
+        static_cast<const uint8_t *>(GST_VIDEO_FRAME_PLANE_DATA(&frame, 0)),
+        0, running_time, sample_time, GST_VIDEO_FRAME_PLANE_STRIDE(&frame, 0),
+        GST_VIDEO_FRAME_WIDTH(&frame), GST_VIDEO_FRAME_HEIGHT(&frame)};
+      if (view.stride >= view.width * 3) {publish(view);}
+      gst_video_frame_unmap(&frame);
+    }
   }
   gst_sample_unref(sample);
   return result;

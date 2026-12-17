@@ -13,4 +13,7 @@ fi
 
 source /opt/ros/humble/setup.bash
 source "$livox_setup"
-exec ros2 launch "$project_dir/src/launch/$launch_file" "$@"
+if [[ "$launch_file" == navigation_sensors.launch.py && -f "$project_dir/build/insta360-install/local_setup.bash" ]]; then
+    source "$project_dir/sh_folder/insta360_setup.bash"
+fi
+exec ros2 launch "$project_dir/src/rose_sensor_bringup/launch/$launch_file" "$@"

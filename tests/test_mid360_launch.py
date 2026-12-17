@@ -9,7 +9,7 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.utilities import perform_substitutions
 
 
-LAUNCH_DIR = Path(__file__).resolve().parents[1] / 'src' / 'launch'
+LAUNCH_DIR = Path(__file__).resolve().parents[1] / 'src' / 'rose_sensor_bringup' / 'launch'
 
 
 class Mid360LaunchTest(unittest.TestCase):
@@ -55,17 +55,20 @@ class Mid360LaunchTest(unittest.TestCase):
 
     def test_navigation_with_x5(self):
         commands = self.commands('navigation_sensors.launch.py', start_camera='true',
-                                 camera_device='/dev/video8', local_ip='192.168.0.42', domain_id='7')
-        args, env = commands['publish_insta360_data.sh']
-        self.assertEqual(args, ['device:=/dev/video8', 'domain_id:=7'])
+                                 camera_device='/dev/video8', camera_transport='both',
+                                 local_ip='192.168.0.42', domain_id='7')
+        args, env = commands['ros2']
+        self.assertEqual(args[:2], ['launch', str(LAUNCH_DIR / 'insta360_x5.launch.py')])
+        self.assertEqual(args[2:], ['device:=/dev/video8', 'camera_transport:=both', 'domain_id:=7'])
         self.assertEqual(env['ROS_DOMAIN_ID'], '7')
         self.assertIn('address="192.168.0.42"', env['CYCLONEDDS_URI'])
         self.assertEqual(env['RMW_IMPLEMENTATION'], commands['livox_ros_driver2_node'][1]['RMW_IMPLEMENTATION'])
 
     def test_navigation_x5_auto_detection(self):
         commands = self.commands('navigation_sensors.launch.py', start_camera='true')
-        args, _ = commands['publish_insta360_data.sh']
-        self.assertEqual(args, ['device:=auto', 'domain_id:=1'])
+        args, _ = commands['ros2']
+        self.assertEqual(args[:2], ['launch', str(LAUNCH_DIR / 'insta360_x5.launch.py')])
+        self.assertEqual(args[2:], ['device:=auto', 'camera_transport:=compressed', 'domain_id:=1'])
 
     def test_collection(self):
         commands = self.commands('go2_mid360.launch.py')

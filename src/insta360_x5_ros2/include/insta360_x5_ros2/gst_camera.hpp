@@ -1,11 +1,12 @@
 // Copyright 2026
 // SPDX-License-Identifier: Apache-2.0
-// ROSE adaptation: one bounded BGR stream, no separate bus/restart thread.
+// ROSE adaptation: bounded JPEG and BGR streams, no separate bus/restart thread.
 #pragma once
 
 #include <gst/app/gstappsink.h>
 #include <gst/gst.h>
 
+#include <cstddef>
 #include <functional>
 #include <string>
 
@@ -16,6 +17,7 @@ namespace insta360_x5_ros2
 struct GstCameraConfig
 {
   std::string device;
+  std::string transport{"compressed"};
   bool test_pattern{false};
   int output_width{1920};
   int output_height{640};
@@ -34,6 +36,9 @@ OutputGeometry compute_output_dims(const CameraMode & mode, const GstCameraConfi
 struct FrameView
 {
   const uint8_t * data;
+  size_t jpeg_size;  // Zero for decoded BGR frames.
+  GstClockTime running_time;
+  GstClockTime sample_time;
   int stride;
   int width;
   int height;
@@ -55,7 +60,7 @@ public:
   bool failed() const;
 
 private:
-  static GstFlowReturn on_new_sample_full(GstAppSink * sink, gpointer user_data);
+  static GstFlowReturn on_new_sample(GstAppSink * sink, gpointer user_data);
 
   GstElement * pipeline_{nullptr};
   FrameCallback full_cb_;

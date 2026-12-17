@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 
-LAUNCH = Path(__file__).resolve().parents[1] / 'src/launch/insta360_x5.launch.py'
+LAUNCH = Path(__file__).resolve().parents[1] / 'src/rose_sensor_bringup/launch/insta360_x5.launch.py'
 find_x5 = run_path(str(LAUNCH))['find_x5']
 
 

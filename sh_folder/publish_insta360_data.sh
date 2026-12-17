@@ -8,9 +8,5 @@ if [[ ! -f "$install_dir/local_setup.bash" || ! -x "$install_dir/insta360_x5_ros
     exit 1
 fi
 source /opt/ros/humble/setup.bash
-source "$install_dir/local_setup.bash"
-deps="$project_dir/build/insta360-deps/opt/ros/humble/lib"
-if [[ -d "$deps" ]]; then
-    export LD_LIBRARY_PATH="$deps:${LD_LIBRARY_PATH:-}"
-fi
-exec ros2 launch "$project_dir/src/launch/insta360_x5.launch.py" "$@"
+source "$project_dir/sh_folder/insta360_setup.bash"
+exec ros2 launch "$project_dir/src/rose_sensor_bringup/launch/insta360_x5.launch.py" "$@"

@@ -8,7 +8,7 @@ from launch_ros.actions import Node
 
 
 def generate_launch_description():
-    config = Path(__file__).resolve().parent / 'config' / 'mid360.json'
+    config = Path(__file__).resolve().parents[1] / 'config' / 'mid360.json'
     return LaunchDescription([
         DeclareLaunchArgument('local_ip', default_value='192.168.1.50'),
         DeclareLaunchArgument('domain_id', default_value='0'),

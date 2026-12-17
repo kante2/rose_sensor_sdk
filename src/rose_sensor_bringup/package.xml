@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>rose_sensor_bringup</name>
+  <version>0.1.0</version>
+  <description>Launch and configure MID-360, Insta360 X5 and Go2 sensor inputs.</description>
+  <maintainer email="asahi@example.com">asahi</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ros2launch</exec_depend>
+  <exec_depend>rmw_cyclonedds_cpp</exec_depend>
+  <exec_depend>livox_ros_driver2</exec_depend>
+  <exec_depend>insta360_x5_ros2</exec_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

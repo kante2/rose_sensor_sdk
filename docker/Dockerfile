@@ -34,13 +34,25 @@ RUN source /opt/ros/jazzy/setup.bash \
     && test -x install/insta360_x5_ros2/lib/insta360_x5_ros2/insta360_x5_node \
     && rm -rf build log
 
-COPY src/launch/ src/launch/
+# Keep the sensor build cached when the optional display changes.
+RUN apt-get -o Acquire::Retries=3 update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ros-jazzy-rviz2 ros-jazzy-compressed-image-transport libgl1-mesa-dri \
+    && rm -rf /var/lib/apt/lists/*
+COPY rviz/CMakeLists.txt rviz/display.cpp rviz/package.xml rviz/plugins.xml /sensor/rviz/
+RUN source /opt/ros/jazzy/setup.bash && source /sensor/install/local_setup.bash \
+    && cmake -S /sensor/rviz -B /tmp/rose-view -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/sensor/rviz-install \
+    && cmake --build /tmp/rose-view \
+    && cmake --install /tmp/rose-view \
+    && rm -rf /tmp/rose-view
+COPY --chmod=755 rviz/jazzy.sh /usr/local/bin/rose-rviz
+
+COPY src/rose_sensor_bringup/ src/rose_sensor_bringup/
+RUN source /opt/ros/jazzy/setup.bash && source /sensor/install/local_setup.bash \
+    && colcon build --base-paths src/rose_sensor_bringup \
+    && rm -rf build log
 COPY tests/ tests/
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/rose-sensors
-# navigation_sensors.launch.py starts this child in the parent's Jazzy environment.
-RUN mkdir -p sh_folder && printf '%s\n' '#!/bin/bash' \
-      'exec ros2 launch /sensor/src/launch/insta360_x5.launch.py "$@"' \
-      > sh_folder/publish_insta360_data.sh && chmod +x sh_folder/publish_insta360_data.sh
 
 ENV ROS_DOMAIN_ID=1 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp PYTHONDONTWRITEBYTECODE=1
 RUN source /opt/ros/jazzy/setup.bash && source /sensor/install/local_setup.bash \

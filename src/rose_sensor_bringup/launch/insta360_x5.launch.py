@@ -1,4 +1,5 @@
 """Publish a standalone X5 panorama for the ROSE image subscriber."""
+import os
 from pathlib import Path
 
 from launch import LaunchDescription
@@ -70,6 +71,7 @@ def start_camera(context):
     config = Path(LaunchConfiguration('camera_config').perform(context)).expanduser()
     if not config.is_file():
         raise RuntimeError(f'Camera configuration missing: {config}')
+    transport = LaunchConfiguration('camera_transport').perform(context)
     return [Node(
         package='insta360_x5_ros2',
         executable='insta360_x5_node',
@@ -77,6 +79,7 @@ def start_camera(context):
         namespace='camera',
         parameters=[str(config), {
             'device': device,
+            **({'camera_transport': transport} if transport else {}),
             'test_pattern': test_pattern,
             'reliable': LaunchConfiguration('reliable').perform(context) == 'true',
         }],
@@ -86,9 +89,11 @@ def start_camera(context):
 
 
 def generate_launch_description():
-    config = Path(__file__).resolve().parent / 'config' / 'insta360_x5.yaml'
+    config = Path(__file__).resolve().parents[1] / 'config' / 'insta360_x5.yaml'
     return LaunchDescription([
         DeclareLaunchArgument('domain_id', default_value='1'),
+        DeclareLaunchArgument('camera_transport', default_value=os.getenv('CAMERA_TRANSPORT', ''),
+                              choices=['', 'compressed', 'raw', 'both']),
         DeclareLaunchArgument('device', default_value='auto'),
         DeclareLaunchArgument('camera_config', default_value=str(config)),
         DeclareLaunchArgument('test_pattern', default_value='false', choices=['true', 'false']),

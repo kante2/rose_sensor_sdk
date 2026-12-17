@@ -1,0 +1,10 @@
+<library path="rose_sensor_view">
+  <class name="rose_sensor_view/Livox" type="rose_sensor_view::LivoxDisplay" base_class_type="rviz_common::Display">
+    <description>Render Livox XYZ points directly from a CustomMsg scan.</description>
+    <message_type>livox_ros_driver2/msg/CustomMsg</message_type>
+  </class>
+  <class name="rose_sensor_view/Imu" type="rose_sensor_view::ImuDisplay" base_class_type="rviz_common::Display">
+    <description>Display raw acceleration and angular velocity at the sensor frame.</description>
+    <message_type>sensor_msgs/msg/Imu</message_type>
+  </class>
+</library>

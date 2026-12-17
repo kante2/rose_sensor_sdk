@@ -3,14 +3,13 @@ set -e
 source /opt/ros/jazzy/setup.bash
 source /sensor/install/local_setup.bash
 
-launch=/sensor/src/launch
 case "${1:-}" in
     self-test)
         export CYCLONEDDS_URI='<CycloneDDS><Domain><General><Interfaces><NetworkInterface name="lo"/></Interfaces></General></Domain></CycloneDDS>'
         exec python3 /sensor/tests/check_insta360_stream.py
         ;;
     --show-args)
-        exec ros2 launch "$launch/navigation_sensors.launch.py" --show-args
+        exec ros2 launch rose_sensor_bringup navigation_sensors.launch.py --show-args
         ;;
     lidar|both|camera) ;;
     *) echo 'Expected lidar, both, camera, self-test or --show-args' >&2; exit 2 ;;
@@ -33,11 +32,14 @@ except (ValueError, OSError) as exc:
 PY
 
 args=("domain_id:=$ROS_DOMAIN_ID")
+if [[ "$1" != lidar ]]; then
+    args+=("camera_transport:=${CAMERA_TRANSPORT:-compressed}")
+fi
 if [[ "$1" == camera ]]; then
     export CYCLONEDDS_URI="<CycloneDDS><Domain><General><Interfaces><NetworkInterface address=\"$JETSON_IP\"/></Interfaces></General></Domain></CycloneDDS>"
-    exec "/sensor/sh_folder/publish_insta360_data.sh" "${args[@]}" device:=/dev/video0
+    exec ros2 launch rose_sensor_bringup insta360_x5.launch.py "${args[@]}" device:=/dev/video0
 fi
 if [[ "$1" == both ]]; then
     args+=(start_camera:=true camera_device:=/dev/video0)
 fi
-exec ros2 launch "$launch/navigation_sensors.launch.py" "local_ip:=$JETSON_IP" "${args[@]}"
+exec ros2 launch rose_sensor_bringup navigation_sensors.launch.py "local_ip:=$JETSON_IP" "${args[@]}"

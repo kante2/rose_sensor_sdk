@@ -13,13 +13,14 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
+      CAMERA_TRANSPORT: "${CAMERA_TRANSPORT:-compressed}"
       JETSON_IP: ${JETSON_IP:-}
       ROS_DOMAIN_ID: "${ROS_DOMAIN_ID:-1}"
       RMW_IMPLEMENTATION: rmw_cyclonedds_cpp
     volumes:
       - type: bind
-        source: ../src/launch/config
-        target: /sensor/src/launch/config
+        source: ../src/rose_sensor_bringup/config
+        target: /sensor/install/rose_sensor_bringup/share/rose_sensor_bringup/config
         read_only: true
         bind:
           create_host_path: false

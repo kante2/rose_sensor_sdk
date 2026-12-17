@@ -1,0 +1,55 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rose_sensor_view/Livox
+      Name: MID-360
+      Enabled: true
+      Value: true
+      Topic:
+        Value: /lidar/scan
+        Reliability Policy: Best Effort
+        Depth: 2
+      Position Transformer: XYZ
+      Color Transformer: AxisColor
+      Axis: Z
+      Style: Points
+      Size (Pixels): 2
+      Decay Time: 0.25
+    - Class: rose_sensor_view/Imu
+      Name: IMU
+      Enabled: true
+      Value: true
+      Topic:
+        Value: /imu/data
+        Reliability Policy: Best Effort
+        Depth: 2
+    - Class: rviz_default_plugins/Image
+      Name: Insta360 X5
+      Enabled: true
+      Value: true
+      Topic:
+        Value: /camera/image/compressed
+        Reliability Policy: Best Effort
+        Depth: 1
+  Enabled: true
+  Global Options:
+    Fixed Frame: livox_frame
+    Background Color: 23; 28; 36
+    Frame Rate: 25
+  Name: root
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 10
+      Pitch: 0.7
+      Yaw: 2.6
+      Target Frame: <Fixed Frame>
+Window Geometry:
+  Width: 1350
+  Height: 720

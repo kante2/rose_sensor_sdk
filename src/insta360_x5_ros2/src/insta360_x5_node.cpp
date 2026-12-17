@@ -1,6 +1,6 @@
 // Copyright 2026
 // SPDX-License-Identifier: Apache-2.0
-// Adapted from asa-naki/insta360_x5_ros2: raw SensorDataQoS publisher,
+// Adapted from asa-naki/insta360_x5_ros2: MJPEG and raw publishers,
 // startup parameters, and single-threaded mode changes and watchdog.
 #include "insta360_x5_ros2/insta360_x5_node.hpp"
 
@@ -16,6 +16,12 @@ Insta360X5Node::Insta360X5Node(const rclcpp::NodeOptions & options)
 : rclcpp::Node("insta360_x5_node", options)
 {
   config_.device = declare_parameter<std::string>("device", "");
+  config_.transport = declare_parameter<std::string>("camera_transport", "compressed");
+  if (config_.transport != "compressed" && config_.transport != "raw" &&
+    config_.transport != "both")
+  {
+    throw std::invalid_argument("camera_transport must be compressed, raw or both");
+  }
   config_.test_pattern = declare_parameter<bool>("test_pattern", false);
   config_.output_width = declare_parameter<int>("output_width", 1920);
   config_.output_height = declare_parameter<int>("output_height", 640);
@@ -38,10 +44,16 @@ void Insta360X5Node::init()
     RCLCPP_WARN(get_logger(), "TEST PATTERN: synthetic images only, camera disabled");
   }
   rclcpp::SensorDataQoS qos;
+  qos.keep_last(1);
   if (declare_parameter<bool>("reliable", false)) {
     qos.reliable();  // Also serve the existing RViz Reliable image display.
   }
-  full_pub_ = create_publisher<sensor_msgs::msg::Image>("image", qos);
+  if (config_.transport != "raw") {
+    jpeg_pub_ = create_publisher<sensor_msgs::msg::CompressedImage>("image/compressed", qos);
+  }
+  if (config_.transport != "compressed") {
+    full_pub_ = create_publisher<sensor_msgs::msg::Image>("image", qos);
+  }
   camera_.set_full_callback([this](const FrameView & fv) {on_full_frame(fv);});
 
   get_mode_srv_ = create_service<srv::GetCameraMode>(
@@ -78,22 +90,50 @@ void Insta360X5Node::init()
 
 bool Insta360X5Node::start_camera(const CameraMode & mode)
 {
+  camera_.stop();
+  ros_base_ns_ = 0;
   if (!camera_.start(mode, config_)) {return false;}
   current_mode_ = mode;
   frames_ = 0;
   last_frame_ = last_check_ = Clock::now();
   const auto output = compute_output_dims(mode, config_);
-  RCLCPP_INFO(get_logger(), "%s %ux%u@%u -> %s %dx%d bgr8",
-    mode.name.c_str(), mode.width, mode.height, mode.fps, full_pub_->get_topic_name(),
-    output.width, output.height);
+  if (jpeg_pub_) {
+    RCLCPP_INFO(get_logger(), "%s %ux%u@%u -> %s JPEG passthrough",
+      mode.name.c_str(), mode.width, mode.height, mode.fps, jpeg_pub_->get_topic_name());
+  }
+  if (full_pub_) {
+    RCLCPP_INFO(get_logger(), "%s -> %s %dx%d bgr8", mode.name.c_str(),
+      full_pub_->get_topic_name(), output.width, output.height);
+  }
   return true;
 }
 
 void Insta360X5Node::on_full_frame(const FrameView & fv)
 {
   if (!rclcpp::ok()) {return;}
+  // Map the stream PTS to ROS time once per pipeline. Both branches of a
+  // frame share a timestamp even when raw conversion lags behind the JPEG.
+  auto stamp = now();
+  if (GST_CLOCK_TIME_IS_VALID(fv.sample_time) && GST_CLOCK_TIME_IS_VALID(fv.running_time) &&
+    !get_clock()->ros_time_is_active() && stamp.nanoseconds() > static_cast<int64_t>(fv.running_time))
+  {
+    int64_t zero = 0;
+    ros_base_ns_.compare_exchange_strong(zero, stamp.nanoseconds() - fv.running_time);
+    stamp = rclcpp::Time(ros_base_ns_.load() + static_cast<int64_t>(fv.sample_time),
+      stamp.get_clock_type());
+  }
+  if (fv.jpeg_size) {
+    auto jpeg = std::make_unique<sensor_msgs::msg::CompressedImage>();
+    jpeg->header.stamp = stamp;
+    jpeg->header.frame_id = frame_id_;
+    jpeg->format = "jpeg";
+    jpeg->data.assign(fv.data, fv.data + fv.jpeg_size);
+    jpeg_pub_->publish(std::move(jpeg));
+    ++frames_;
+    return;
+  }
   auto img = std::make_unique<sensor_msgs::msg::Image>();
-  img->header.stamp = now();
+  img->header.stamp = stamp;
   img->header.frame_id = frame_id_;
   img->width = fv.width;
   img->height = fv.height;
@@ -105,7 +145,7 @@ void Insta360X5Node::on_full_frame(const FrameView & fv)
     std::memcpy(img->data.data() + row * img->step, fv.data + row * fv.stride, img->step);
   }
   full_pub_->publish(std::move(img));
-  ++frames_;
+  if (!jpeg_pub_) {++frames_;}
 }
 
 void Insta360X5Node::check_camera()
@@ -125,8 +165,9 @@ void Insta360X5Node::diag_status(diagnostic_updater::DiagnosticStatusWrapper & s
 {
   const auto output = compute_output_dims(current_mode_, config_);
   stat.add("current_mode", current_mode_.name);
-  stat.add("width", output.width);
-  stat.add("height", output.height);
+  stat.add("transport", config_.transport);
+  stat.add("width", jpeg_pub_ ? static_cast<int>(current_mode_.width) : output.width);
+  stat.add("height", jpeg_pub_ ? static_cast<int>(current_mode_.height) : output.height);
   stat.add("measured_fps", measured_fps_);
   stat.add("target_fps", current_mode_.fps);
   if (Clock::now() - last_frame_ >= 5s) {

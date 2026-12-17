@@ -1,0 +1,20 @@
+cmake_minimum_required(VERSION 3.16)
+project(rose_sensor_view)
+
+find_package(ament_cmake REQUIRED)
+find_package(Qt5 REQUIRED COMPONENTS Widgets)
+find_package(pluginlib REQUIRED)
+find_package(rviz_common REQUIRED)
+find_package(rviz_default_plugins REQUIRED)
+find_package(livox_ros_driver2 REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(visualization_msgs REQUIRED)
+
+add_library(${PROJECT_NAME} SHARED display.cpp)
+target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_17)
+target_link_libraries(${PROJECT_NAME} Qt5::Widgets)
+ament_target_dependencies(${PROJECT_NAME} pluginlib rviz_common rviz_default_plugins
+  livox_ros_driver2 sensor_msgs visualization_msgs)
+pluginlib_export_plugin_description_file(rviz_common plugins.xml)
+install(TARGETS ${PROJECT_NAME} LIBRARY DESTINATION lib)
+ament_package()
