@@ -62,8 +62,10 @@ v4l2-ctl --device=/dev/video2 --list-formats-ext
 사용합니다. 다른 설정 파일은 `camera_config:=/절대경로/insta360_x5.yaml`로 지정합니다.
 타임스탬프는 영상 처리 후 ROS 메시지를 만드는 시각입니다.
 
-다른 터미널에서 확인합니다. 기존 Navigation RViz 설정의 Image 표시가 Reliable이면
-실행 스크립트에 `reliable:=true`를 추가하거나 RViz에서 Best Effort를 선택합니다.
+카메라에서 바로 발행한 영상을 [ROSE_Nav](../rose_navigation/ai_module/src/ROSE_Nav/)가
+Best Effort로 구독합니다. PC에서 영상을 다시 디코딩할 필요가 없습니다.
+RViz의 Image 표시가 Reliable이면 실행 스크립트에 `reliable:=true`를 추가하거나
+RViz에서 Best Effort를 선택합니다. 다른 터미널에서 입력을 확인합니다.
 
 ```bash
 source /opt/ros/humble/setup.bash
@@ -150,31 +152,40 @@ MID-360 드라이버와 SDK 소스는 각각 `src/livox_ros_driver2/`와
 함께 컴파일합니다. 두 소스는 `hajaemingood/lidar-camera-odometry`의
 `LiDAR` 브랜치 커밋 `864d13a`에서 가져왔습니다.
 
-드라이버를 빌드합니다.
+Jetson의 `~/ROSE-System/rose_sensor_sdk`에서 의존성을 설치하고 드라이버를 빌드합니다.
 
 ```bash
 sudo apt install libpcl-dev ros-humble-pcl-conversions ros-humble-rmw-cyclonedds-cpp
-source /opt/ros/humble/setup.bash
-colcon --log-base build/livox-log build \
-  --base-paths src/livox_ros_driver2 \
-  --build-base build/livox-build --install-base build/livox-install \
-  --packages-select livox_ros_driver2 --cmake-clean-cache --cmake-args -DBUILD_TESTING=OFF
+./sh_folder/build_mid360.sh
 ```
 
-Jetson의 MID-360 수신 IP는 `enP8p1s0`에 설정된 `192.168.1.50`입니다.
-센서 IP는 원본 저장소 설정의 `192.168.1.164`를 사용합니다. 실제 센서 IP가
-다르면 [MID-360 설정](src/launch/config/mid360.json)의 `lidar_configs[0].ip`를
-수정하세요. Go2와 MID-360을 한 포트에 연결하는 경우 두 센서가 같은 유선
+기본 설정에서 Jetson의 유선 수신 IP는 `192.168.1.50`, 센서 IP는 `192.168.1.164`입니다.
+Jetson에서 `ip -br -4 addr`로 유선 IP를 확인하고 [MID-360 설정](src/launch/config/mid360.json)의
+`MID360.host_net_info`와 `lidar_configs[0].ip`를 실제 장비 주소에 맞춥니다.
+Go2와 MID-360을 한 포트에 연결하는 경우 두 장비가 같은 유선
 스위치에 연결되어 있어야 합니다.
 
 ## Navigation 센서 발행
 
 Go2와 Scout 모두 [MID-360 드라이버 빌드](#livox-mid-360-드라이버-빌드) 후 Jetson의
-SDK 루트에서 다음 명령을 실행합니다. 같은 센서의 다른 Livox 드라이버는 먼저 종료하세요.
+SDK 루트에서 다음 명령을 실행합니다. `local_ip`의 예시는 PC와 통신할 Jetson 주소로 바꿉니다.
+같은 센서의 다른 Livox 드라이버는 먼저 종료하세요.
 
 ```bash
-./sh_folder/publish_navigation_data.sh
+./sh_folder/publish_navigation_data.sh local_ip:=192.168.0.54 domain_id:=1
 ```
+
+X5와 MID-360을 같은 Jetson에 연결했다면 두 드라이버를 빌드한 뒤 아래 명령 하나로
+실행할 수 있습니다. 카메라 단독 발행기를 이미 켰다면 먼저 종료하세요.
+두 노드가 같은 DDS 인터페이스와 도메인을 사용합니다.
+
+```bash
+./sh_folder/publish_navigation_data.sh start_camera:=true local_ip:=192.168.0.54 domain_id:=1
+```
+
+기본값은 MID-360만 실행합니다. X5 자동 선택을 바꾸려면 `camera_device:=/dev/videoN`을
+추가하세요. X5의 비압축 영상만으로 30 Hz에서 약 885 Mbit/s가 필요합니다.
+Jetson과 PC 사이에 대역폭이 부족하면 X5를 PC에 직접 연결해 단독 발행기를 실행할 수 있습니다.
 
 | 실행 스크립트 | ROS 도메인 | LiDAR | IMU |
 | --- | --- | --- | --- |
@@ -182,15 +193,18 @@ SDK 루트에서 다음 명령을 실행합니다. 같은 센서의 다른 Livox
 | `publish_mid360_data.sh` | `0` | `/livox/lidar` · `sensor_msgs/msg/PointCloud2` | `/livox/imu` · `sensor_msgs/msg/Imu` |
 
 Navigation 모드는 Go2 상태 수신기나 구동기를 실행하지 않습니다.
-`local_ip`는 PC와 통신하는 **Jetson의 Wi-Fi 주소**입니다. 센서 수신용 유선 주소와
+`local_ip`는 PC와 통신하는 **Jetson의 네트워크 주소**입니다. 센서 수신용 유선 주소와
 LiDAR 주소는 [mid360.json](src/launch/config/mid360.json)에서 관리합니다.
-아래는 기본값을 명시한 예입니다. 별도 설정 파일은 `lidar_config:=/절대경로/mid360.json`으로 지정할 수 있습니다.
+별도 설정 파일은 `lidar_config:=/절대경로/mid360.json`으로 지정할 수 있습니다.
+
+PC에서 [실기체 워크스페이스](../rose_navigation/autonomy_stack_mecanum_wheel_platform/iros_workshop/README.md#pc에서-빌드)를 빌드했다면 호스트에서 아래 명령으로 두 입력, 위치, 점군과 지형을 한꺼번에 확인합니다. [점검 절차](../rose_navigation/README.md#livox-mid-360-실물-점검)에는 주소 설정과 오류 확인 방법이 있습니다.
 
 ```bash
-./sh_folder/publish_navigation_data.sh local_ip:=192.168.0.54 domain_id:=1
+cd ~/ROSE-System
+./rose_navigation/check_mid360.sh
 ```
 
-PC에서는 같은 네트워크의 `rose_navigation` Docker 컨테이너에서 두 토픽을 확인합니다.
+개별 토픽은 PC의 `rose-nav` Docker 컨테이너에서 확인합니다.
 `domain_id`를 변경했다면 PC의 `ROS_DOMAIN_ID`도 같은 값으로 맞춥니다.
 
 ```bash
@@ -203,11 +217,11 @@ Humble과 Jazzy를 함께 사용할 때 노드 이름이 `_NODE_NAME_UNKNOWN_`�
 Cyclone DDS에 `serdata.cpp` 경고가 나타날 수 있습니다. 이 경우 위 두 명령으로
 PC가 실제로 받는 센서 값을 확인하세요.
 
-`rose_bringup`이 설치된 PC에서 아래 명령으로 구동 브리지를 끄고 SLAM을 확인합니다.
+PC의 `rose-nav` 컨테이너에서 아래 명령으로 속도 명령 없이 SLAM을 계속 실행할 수 있습니다.
 Scout에서는 `robot:=scout`을 사용합니다.
 
 ```bash
-ros2 launch rose_bringup navigation.launch.py robot:=go2 drive:=false rviz:=false
+ros2 launch rose_bringup navigation.launch.py robot:=go2 sensors_only:=true drive:=false rviz:=false
 ```
 
 ### 장비 없이 실행 설정 확인

@@ -53,6 +53,20 @@ class Mid360LaunchTest(unittest.TestCase):
         self.assertEqual(env['ROS_DOMAIN_ID'], '7')
         self.assertIn('address="192.168.0.42"', env['CYCLONEDDS_URI'])
 
+    def test_navigation_with_x5(self):
+        commands = self.commands('navigation_sensors.launch.py', start_camera='true',
+                                 camera_device='/dev/video8', local_ip='192.168.0.42', domain_id='7')
+        args, env = commands['publish_insta360_data.sh']
+        self.assertEqual(args, ['device:=/dev/video8', 'domain_id:=7'])
+        self.assertEqual(env['ROS_DOMAIN_ID'], '7')
+        self.assertIn('address="192.168.0.42"', env['CYCLONEDDS_URI'])
+        self.assertEqual(env['RMW_IMPLEMENTATION'], commands['livox_ros_driver2_node'][1]['RMW_IMPLEMENTATION'])
+
+    def test_navigation_x5_auto_detection(self):
+        commands = self.commands('navigation_sensors.launch.py', start_camera='true')
+        args, _ = commands['publish_insta360_data.sh']
+        self.assertEqual(args, ['device:=auto', 'domain_id:=1'])
+
     def test_collection(self):
         commands = self.commands('go2_mid360.launch.py')
         self.assertEqual(set(commands), {'livox_ros_driver2_node', 'go2_lowstate'})

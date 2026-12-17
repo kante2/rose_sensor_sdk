@@ -7,7 +7,7 @@ shift
 livox_setup="$project_dir/build/livox-install/local_setup.bash"
 livox_node="$project_dir/build/livox-install/livox_ros_driver2/lib/livox_ros_driver2/livox_ros_driver2_node"
 if [[ ! -f "$livox_setup" || ! -x "$livox_node" ]]; then
-    printf 'Build livox_ros_driver2 first. See %s/README.md.\n' "$project_dir" >&2
+    printf 'Build livox_ros_driver2 first with %s/sh_folder/build_mid360.sh\n' "$project_dir" >&2
     exit 1
 fi
 
