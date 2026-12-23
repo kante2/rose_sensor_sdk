@@ -13,6 +13,7 @@
 #include <sensor_msgs/msg/image.hpp>
 #include <sensor_msgs/msg/compressed_image.hpp>
 
+#include "insta360_x5_ros2/frame_health.hpp"
 #include "insta360_x5_ros2/gst_camera.hpp"
 #include "insta360_x5_ros2/srv/get_camera_mode.hpp"
 #include "insta360_x5_ros2/srv/set_camera_mode.hpp"
@@ -45,12 +46,9 @@ private:
   std::unique_ptr<diagnostic_updater::Updater> diag_updater_;
   rclcpp::TimerBase::SharedPtr watchdog_;
 
-  // Count one branch only when publishing both formats. All camera control and mode
-  // state belong to the default mutually exclusive ROS callback group.
-  std::atomic<uint64_t> frames_{0};
-  Clock::time_point last_check_;
-  Clock::time_point last_frame_;
-  double measured_fps_{0};
+  FrameHealth jpeg_health_;
+  FrameHealth raw_health_;
+  Clock::time_point last_start_;
   GstCamera camera_;
 };
 }  // namespace insta360_x5_ros2

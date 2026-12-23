@@ -342,6 +342,9 @@ void Lddc::PublishPointcloud2Data(const uint8_t index, const uint64_t timestamp,
 
   if (kOutputToRos == output_type_) {
     publisher_ptr->publish(cloud);
+#ifdef BUILDING_ROS2
+    cur_node_->PointCloudPublished();
+#endif
   } else {
 #ifdef BUILDING_ROS1
     if (bag_ && enable_lidar_bag_) {
@@ -407,6 +410,9 @@ void Lddc::PublishCustomPointData(const CustomMsg& livox_msg, const uint8_t inde
 
   if (kOutputToRos == output_type_) {
     publisher_ptr->publish(livox_msg);
+#ifdef BUILDING_ROS2
+    cur_node_->PointCloudPublished();
+#endif
   } else {
 #ifdef BUILDING_ROS1
     if (bag_ && enable_lidar_bag_) {
@@ -514,6 +520,9 @@ void Lddc::PublishImuData(LidarImuDataQueue& imu_data_queue, const uint8_t index
 
   if (kOutputToRos == output_type_) {
     publisher_ptr->publish(imu_msg);
+#ifdef BUILDING_ROS2
+    cur_node_->ImuPublished();
+#endif
   } else {
 #ifdef BUILDING_ROS1
     if (bag_ && enable_imu_bag_) {

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(go2_lowstate LANGUAGES CXX)
+project(rose_go2_receiver LANGUAGES CXX)
 
 find_package(unitree_sdk2 CONFIG REQUIRED)
 
@@ -10,3 +10,5 @@ target_link_libraries(go2_lowstate PRIVATE unitree_sdk2)
 # Keep the SDK's DDS libraries together when a ROS environment is also sourced.
 set_property(TARGET go2_lowstate PROPERTY BUILD_RPATH "$<TARGET_FILE_DIR:ddsc>")
 target_link_options(go2_lowstate PRIVATE "LINKER:--disable-new-dtags")
+set_property(TARGET go2_lowstate PROPERTY INSTALL_RPATH "$<TARGET_FILE_DIR:ddsc>")
+install(TARGETS go2_lowstate RUNTIME DESTINATION bin)

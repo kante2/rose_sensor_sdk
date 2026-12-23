@@ -246,7 +246,7 @@ else(ROS_EDITION STREQUAL "ROS2")
   )
 
   # Build the SDK shipped with this workspace into the driver component.
-  add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../Livox-SDK2"
+  add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/Livox-SDK2"
                    "${CMAKE_CURRENT_BINARY_DIR}/livox_sdk2" EXCLUDE_FROM_ALL)
   set_target_properties(livox_lidar_sdk_static PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
@@ -314,12 +314,15 @@ else(ROS_EDITION STREQUAL "ROS2")
     ${APR_LIBRARIES}
   )
 
-  rclcpp_components_register_node(${PROJECT_NAME}
-    PLUGIN "livox_ros::DriverNode"
-    EXECUTABLE ${PROJECT_NAME}_node
-  )
+  rclcpp_components_register_nodes(${PROJECT_NAME} "livox_ros::DriverNode")
+  ament_auto_add_executable(${PROJECT_NAME}_node src/main_ros2.cpp)
 
   if(BUILD_TESTING)
+    find_package(ament_cmake_gtest REQUIRED)
+    ament_add_gtest(test_publication_health test/test_publication_health.cpp)
+    target_include_directories(test_publication_health PRIVATE src)
+    ament_target_dependencies(test_publication_health diagnostic_updater diagnostic_msgs)
+
     find_package(ament_lint_auto REQUIRED)
     # the following line skips the linter which checks for copyrights
     # uncomment the line when a copyright and license is not present in all source files

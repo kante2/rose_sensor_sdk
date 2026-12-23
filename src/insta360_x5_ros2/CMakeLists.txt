@@ -63,6 +63,9 @@ install(TARGETS insta360_x5_node DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_frame_health test/test_frame_health.cpp)
+  target_link_libraries(test_frame_health ${PROJECT_NAME}_core)
+
   ament_add_gtest(test_camera_mode test/test_camera_mode.cpp)
   target_link_libraries(test_camera_mode ${PROJECT_NAME}_core)
 

@@ -13,6 +13,8 @@ int main(int argc, char ** argv)
     node->init();
     rclcpp::spin(node);
   } catch (const std::exception & e) {
+    // A sibling sensor can fail while the camera is still creating publishers.
+    if (!rclcpp::ok()) {return 0;}
     RCLCPP_ERROR(rclcpp::get_logger("insta360_x5_node"), "%s", e.what());
     rclcpp::shutdown();
     return 1;

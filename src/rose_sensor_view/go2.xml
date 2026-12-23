@@ -1,0 +1,6 @@
+<library path="rose_sensor_view">
+  <class name="rose_sensor_view/Go2" type="rose_sensor_view::Go2Display" base_class_type="rviz_common::Display">
+    <description>Show Go2 IMU orientation and foot forces.</description>
+    <message_type>unitree_go/msg/LowState</message_type>
+  </class>
+</library>

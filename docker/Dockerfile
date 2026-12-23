@@ -17,7 +17,7 @@ RUN apt-get -o Acquire::Retries=3 update \
     && gst-inspect-1.0 jpegparse >/dev/null
 
 WORKDIR /sensor
-COPY src/Livox-SDK2/ src/Livox-SDK2/
+COPY third_party/Livox-SDK2/ third_party/Livox-SDK2/
 COPY src/livox_ros_driver2/ src/livox_ros_driver2/
 COPY src/insta360_x5_ros2/ src/insta360_x5_ros2/
 
@@ -39,13 +39,13 @@ RUN apt-get -o Acquire::Retries=3 update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         ros-jazzy-rviz2 ros-jazzy-compressed-image-transport libgl1-mesa-dri \
     && rm -rf /var/lib/apt/lists/*
-COPY rviz/CMakeLists.txt rviz/display.cpp rviz/package.xml rviz/plugins.xml /sensor/rviz/
+COPY src/rose_sensor_view/ src/rose_sensor_view/
 RUN source /opt/ros/jazzy/setup.bash && source /sensor/install/local_setup.bash \
-    && cmake -S /sensor/rviz -B /tmp/rose-view -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/sensor/rviz-install \
+    && cmake -S /sensor/src/rose_sensor_view -B /tmp/rose-view -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/sensor/rviz-install \
     && cmake --build /tmp/rose-view \
     && cmake --install /tmp/rose-view \
     && rm -rf /tmp/rose-view
-COPY --chmod=755 rviz/jazzy.sh /usr/local/bin/rose-rviz
+COPY --chmod=755 src/rose_sensor_view/jazzy.sh /usr/local/bin/rose-rviz
 
 COPY src/rose_sensor_bringup/ src/rose_sensor_bringup/
 RUN source /opt/ros/jazzy/setup.bash && source /sensor/install/local_setup.bash \

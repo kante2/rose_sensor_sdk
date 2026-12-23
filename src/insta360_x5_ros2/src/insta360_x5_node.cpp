@@ -94,8 +94,7 @@ bool Insta360X5Node::start_camera(const CameraMode & mode)
   ros_base_ns_ = 0;
   if (!camera_.start(mode, config_)) {return false;}
   current_mode_ = mode;
-  frames_ = 0;
-  last_frame_ = last_check_ = Clock::now();
+  last_start_ = Clock::now();
   const auto output = compute_output_dims(mode, config_);
   if (jpeg_pub_) {
     RCLCPP_INFO(get_logger(), "%s %ux%u@%u -> %s JPEG passthrough",
@@ -129,7 +128,7 @@ void Insta360X5Node::on_full_frame(const FrameView & fv)
     jpeg->format = "jpeg";
     jpeg->data.assign(fv.data, fv.data + fv.jpeg_size);
     jpeg_pub_->publish(std::move(jpeg));
-    ++frames_;
+    jpeg_health_.published();
     return;
   }
   auto img = std::make_unique<sensor_msgs::msg::Image>();
@@ -145,17 +144,17 @@ void Insta360X5Node::on_full_frame(const FrameView & fv)
     std::memcpy(img->data.data() + row * img->step, fv.data + row * fv.stride, img->step);
   }
   full_pub_->publish(std::move(img));
-  if (!jpeg_pub_) {++frames_;}
+  raw_health_.published();
 }
 
 void Insta360X5Node::check_camera()
 {
   const auto t = Clock::now();
-  const auto count = frames_.exchange(0);
-  measured_fps_ = count / std::chrono::duration<double>(t - last_check_).count();
-  last_check_ = t;
-  if (count) {last_frame_ = t;}
-  if (camera_.failed() || t - last_frame_ >= 5s) {
+  if (jpeg_pub_) {jpeg_health_.sample(t);}
+  if (full_pub_) {raw_health_.sample(t);}
+  const bool stalled = (jpeg_pub_ && jpeg_health_.stalled(t)) ||
+    (full_pub_ && raw_health_.stalled(t));
+  if (camera_.failed() || (stalled && t - last_start_ >= 5s)) {
     RCLCPP_WARN(get_logger(), "X5 stream interrupted, restarting");
     start_camera(current_mode_);
   }
@@ -168,11 +167,19 @@ void Insta360X5Node::diag_status(diagnostic_updater::DiagnosticStatusWrapper & s
   stat.add("transport", config_.transport);
   stat.add("width", jpeg_pub_ ? static_cast<int>(current_mode_.width) : output.width);
   stat.add("height", jpeg_pub_ ? static_cast<int>(current_mode_.height) : output.height);
-  stat.add("measured_fps", measured_fps_);
+  const auto now = Clock::now();
+  if (jpeg_pub_) {stat.add("jpeg_fps", jpeg_health_.fps());}
+  if (full_pub_) {stat.add("raw_fps", raw_health_.fps());}
+  const double fps = jpeg_pub_ ? jpeg_health_.fps() : raw_health_.fps();
+  stat.add("measured_fps", fps);
   stat.add("target_fps", current_mode_.fps);
-  if (Clock::now() - last_frame_ >= 5s) {
-    stat.summary(diagnostic_msgs::msg::DiagnosticStatus::ERROR, "No frames");
-  } else if (measured_fps_ < 0.7 * current_mode_.fps) {
+  if (jpeg_pub_ && jpeg_health_.stalled(now)) {
+    stat.summary(diagnostic_msgs::msg::DiagnosticStatus::ERROR, "No JPEG frames");
+  } else if (full_pub_ && raw_health_.stalled(now)) {
+    stat.summary(diagnostic_msgs::msg::DiagnosticStatus::ERROR, "No raw frames");
+  } else if (fps < 0.7 * current_mode_.fps ||
+    (full_pub_ && raw_health_.fps() < 0.7 * current_mode_.fps))
+  {
     stat.summary(diagnostic_msgs::msg::DiagnosticStatus::WARN, "Low frame rate");
   } else {
     stat.summary(diagnostic_msgs::msg::DiagnosticStatus::OK, "OK");

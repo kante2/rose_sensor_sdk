@@ -36,7 +36,7 @@ int main(int argc, char** argv)
 
     const std::string config =
         std::string("<CycloneDDS><Domain><General><Interfaces><NetworkInterface address=\"") +
-        argv[1] + "\"/></Interfaces></General></Domain></CycloneDDS>";
+        argv[1] + "\"/></Interfaces><AllowMulticast>spdp</AllowMulticast></General></Domain></CycloneDDS>";
 
     using LowState = unitree_go::msg::dds_::LowState_;
     std::signal(SIGINT, request_stop);

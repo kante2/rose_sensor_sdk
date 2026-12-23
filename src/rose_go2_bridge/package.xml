@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>rose_go2_bridge</name>
+  <version>0.1.0</version>
+  <description>Forward, inspect and record Go2 LowState across DDS domains.</description>
+  <maintainer email="asahi@example.com">asahi</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>ament_cmake_python</buildtool_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>rmw_cyclonedds_cpp</exec_depend>
+  <exec_depend>rosbag2_py</exec_depend>
+  <exec_depend>unitree_go</exec_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

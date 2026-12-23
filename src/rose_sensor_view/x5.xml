@@ -1,0 +1,6 @@
+<library path="rose_sensor_view">
+  <class name="rose_sensor_view/X5" type="rose_sensor_view::X5Display" base_class_type="rviz_common::Display">
+    <description>Show the latest X5 JPEG using Qt.</description>
+    <message_type>sensor_msgs/msg/CompressedImage</message_type>
+  </class>
+</library>

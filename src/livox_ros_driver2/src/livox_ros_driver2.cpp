@@ -23,6 +23,7 @@
 //
 
 #include <iostream>
+#include <stdexcept>
 #include <chrono>
 #include <vector>
 #include <csignal>
@@ -172,14 +173,22 @@ DriverNode::DriverNode(const rclcpp::NodeOptions & node_options)
     LdsLidar *read_lidar = LdsLidar::GetInstance(publish_freq);
     lddc_ptr_->RegisterLds(static_cast<Lds *>(read_lidar));
 
-    if ((read_lidar->InitLdsLidar(user_config_path))) {
-      DRIVER_INFO(*this, "Init lds lidar success!");
-    } else {
-      DRIVER_ERROR(*this, "Init lds lidar fail!");
+    if (!read_lidar->InitLdsLidar(user_config_path)) {
+      throw std::runtime_error("Livox initialization failed for " + user_config_path);
     }
+    DRIVER_INFO(*this, "Init lds lidar success!");
   } else {
-    DRIVER_ERROR(*this, "Invalid data src (%d), please check the launch file", data_src);
+    throw std::invalid_argument("Unsupported Livox data_src: " + std::to_string(data_src));
   }
+
+  diagnostics_ = std::make_unique<diagnostic_updater::Updater>(this);
+  diagnostics_->setHardwareID("Livox");
+  diagnostics_->add("point_cloud", [this](diagnostic_updater::DiagnosticStatusWrapper &status) {
+    point_health_.report(status);
+  });
+  diagnostics_->add("imu", [this](diagnostic_updater::DiagnosticStatusWrapper &status) {
+    imu_health_.report(status);
+  });
 
   pointclouddata_poll_thread_ = std::make_shared<std::thread>(&DriverNode::PointCloudDataPollThread, this);
   imudata_poll_thread_ = std::make_shared<std::thread>(&DriverNode::ImuDataPollThread, this);

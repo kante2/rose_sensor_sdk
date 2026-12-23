@@ -1,0 +1,7 @@
+# DDS interfaces on the Jetson. Livox UDP endpoints live in mid360.json.
+wifi_ip: 192.168.0.54
+lidar_ip: 192.168.1.50
+go2_ip: 192.168.123.99
+navigation_domain: 1
+collection_domain: 0
+go2_bridge_domain: 23

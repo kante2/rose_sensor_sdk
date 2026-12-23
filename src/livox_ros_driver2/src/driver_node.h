@@ -27,6 +27,10 @@
 
 #include "include/ros_headers.h"
 
+#ifdef BUILDING_ROS2
+#include "publication_health.hpp"
+#endif
+
 namespace livox_ros {
 
 class Lddc;
@@ -61,7 +65,13 @@ class DriverNode final : public rclcpp::Node {
 
   DriverNode& GetNode() noexcept;
 
+  void PointCloudPublished() { point_health_.published(); }
+  void ImuPublished() { imu_health_.published(); }
+
  private:
+  PublicationHealth point_health_;
+  PublicationHealth imu_health_;
+  std::unique_ptr<diagnostic_updater::Updater> diagnostics_;
   void PointCloudDataPollThread();
   void ImuDataPollThread();
 

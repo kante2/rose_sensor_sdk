@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>rose_go2_receiver</name>
+  <version>0.1.0</version>
+  <description>Forward Unitree Go2 LowState using the SDK's native DDS runtime.</description>
+  <maintainer email="asahi@example.com">asahi</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>cmake</buildtool_depend>
+  <depend>unitree_sdk2</depend>
+  <export><build_type>cmake</build_type></export>
+</package>

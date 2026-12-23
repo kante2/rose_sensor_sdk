@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 
+import yaml
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction, SetEnvironmentVariable
 from launch.substitutions import LaunchConfiguration
@@ -89,9 +90,10 @@ def start_camera(context):
 
 
 def generate_launch_description():
+    network = yaml.safe_load((Path(__file__).resolve().parents[1] / 'config/network.yaml').read_text())
     config = Path(__file__).resolve().parents[1] / 'config' / 'insta360_x5.yaml'
     return LaunchDescription([
-        DeclareLaunchArgument('domain_id', default_value='1'),
+        DeclareLaunchArgument('domain_id', default_value=os.getenv('ROS_DOMAIN_ID', str(network['navigation_domain']))),
         DeclareLaunchArgument('camera_transport', default_value=os.getenv('CAMERA_TRANSPORT', ''),
                               choices=['', 'compressed', 'raw', 'both']),
         DeclareLaunchArgument('device', default_value='auto'),

@@ -7,6 +7,7 @@ import subprocess
 import time
 
 import rclpy
+from diagnostic_msgs.msg import DiagnosticArray
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import CompressedImage, Image
 
@@ -28,6 +29,22 @@ def main():
     raw, jpeg = {}, {}
     expect_raw = args.mode != 'compressed' or bool(args.decoder)
     expect_jpeg = args.mode != 'raw'
+
+    expected_rates = {"raw_fps", "jpeg_fps"}
+    if args.mode == "compressed":
+        expected_rates.remove("raw_fps")
+    if args.mode == "raw":
+        expected_rates.remove("jpeg_fps")
+    rates = {}
+
+    def diagnostics(msg):
+        for status in msg.status:
+            if status.hardware_id == "test_pattern":
+                for pair in status.values:
+                    if pair.key in expected_rates and float(pair.value) > 0:
+                        rates[pair.key] = float(pair.value)
+
+    node.create_subscription(DiagnosticArray, '/diagnostics', diagnostics, 10)
 
     def record(msg, samples):
         assert msg.header.frame_id == 'insta360_link'
@@ -68,8 +85,11 @@ def main():
         deadline = time.monotonic() + 25
         while time.monotonic() < deadline and all(p.poll() is None for p in processes):
             rclpy.spin_once(node, timeout_sec=0.2)
-            if (not expect_raw or len(raw) >= 61) and (not expect_jpeg or len(jpeg) >= 61):
+            if (rates.keys() == expected_rates and (not expect_raw or len(raw) >= 61)
+                    and (not expect_jpeg or len(jpeg) >= 61)):
                 break
+        assert rates.keys() == expected_rates, f'Missing diagnostic rates: {expected_rates - rates.keys()}'
+        print(f'X5 diagnostics: {rates}')
         for topic, samples, expected in [('/camera/image', raw, expect_raw),
                                          ('/camera/image/compressed', jpeg, expect_jpeg)]:
             assert node.count_publishers(topic) == int(expected), topic

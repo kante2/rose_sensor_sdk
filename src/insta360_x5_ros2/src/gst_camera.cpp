@@ -17,22 +17,6 @@ namespace insta360_x5_ros2
 namespace
 {
 constexpr const char * kLogger = "GstCamera";
-
-// jpegparse may extrapolate PTS at 30 Hz even when UVC releases a burst of
-// buffered frames. Correct future timestamps before the tee so the raw and
-// JPEG paths share one time, independent of decode latency.
-GstPadProbeReturn check_timestamp(GstPad *, GstPadProbeInfo * info, gpointer parser)
-{
-  auto * buffer = GST_PAD_PROBE_INFO_BUFFER(info);
-  const auto now = gst_element_get_current_running_time(GST_ELEMENT(parser));
-  if (GST_CLOCK_TIME_IS_VALID(now) && GST_BUFFER_PTS(buffer) > now) {
-    buffer = gst_buffer_make_writable(buffer);
-    GST_PAD_PROBE_INFO_DATA(info) = buffer;
-    const auto dts = GST_BUFFER_DTS(buffer);
-    GST_BUFFER_PTS(buffer) = dts <= now ? dts : now;
-  }
-  return GST_PAD_PROBE_OK;
-}
 }
 
 OutputGeometry compute_output_dims(const CameraMode & mode, const GstCameraConfig & cfg)
@@ -80,9 +64,11 @@ bool GstCamera::start(const CameraMode & mode, const GstCameraConfig & cfg)
   } else {
     ss << "v4l2src name=camera io-mode=mmap do-timestamp=true";
   }
+  // v4l2src and jpegenc already deliver one complete JPEG per buffer. Preserve
+  // source PTS across both branches. jpegparse can synthesize a constant 30 Hz
+  // timeline that drifts away from LiDAR time when the actual frame rate varies.
   ss << " ! image/jpeg,width=" << mode.width << ",height=" << mode.height
-     << ",framerate=" << mode.fps << "/1"
-     << " ! jpegparse name=parser";
+     << ",framerate=" << mode.fps << "/1";
   const bool both = cfg.transport == "both";
   if (both) {ss << " ! tee name=frames";}
   // Independent, leaky queues keep raw decoding from delaying JPEG delivery.
@@ -115,12 +101,6 @@ bool GstCamera::start(const CameraMode & mode, const GstCameraConfig & cfg)
     g_object_set(src, "device", cfg.device.c_str(), nullptr);
     gst_object_unref(src);
   }
-
-  auto * parser = gst_bin_get_by_name(GST_BIN(pipeline_), "parser");
-  auto * pad = gst_element_get_static_pad(parser, "src");
-  gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_BUFFER, check_timestamp, parser, nullptr);
-  gst_object_unref(pad);
-  gst_object_unref(parser);
 
   GstAppSinkCallbacks callbacks{};
   callbacks.new_sample = &GstCamera::on_new_sample;

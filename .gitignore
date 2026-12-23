@@ -2,3 +2,5 @@
 __pycache__/
 /log/
 /docker/.env
+/data/
+/src/db_collector/data/

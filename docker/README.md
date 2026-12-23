@@ -63,7 +63,7 @@ PC와 Jetson은 기본적으로 `ROS_DOMAIN_ID=1`과 `rmw_cyclonedds_cpp`를 사
 | `raw` | `/camera/image` (1920×640 bgr8) | `camera_transport:=raw` |
 | `both` (비교용) | 두 토픽 | `camera_transport:=both` |
 
-[노트북 설정](../../rose_navigation/autonomy_stack_mecanum_wheel_platform/iros_workshop/README.md#x5-영상-수신)을
+[노트북 설정](../../rose_navigation/rose_robot_ws/README.md#x5-영상-수신)을
 따라 노트북의 `rose_navigation`에서 `rose_camera_decoder`와 `rose_bringup`을 빌드하세요. 노트북에 센서 SDK를 복사할 필요는 없습니다. 압축 모드에서는 PC의 디코더가 기존 AI와 RViz용 `/camera/image`를
 발행합니다. Jetson에서 이 비압축 토픽을 구독하면 Wi-Fi로 큰 영상이 돌아오므로 Jetson에서는
 `/camera/image/compressed`를 확인하세요. 센서 두 대의 시각 비교 전에 양쪽 컴퓨터의 시계를 동기화하세요.
