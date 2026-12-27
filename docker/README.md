@@ -8,15 +8,16 @@ Jetson에 Docker Engine과 Compose v2 이상이 필요합니다. JetPack과 호�
 ```bash
 cd ~/ROSE-System/rose_sensor_sdk
 ./docker/build.sh
+./docker/compile.sh
 ./docker/run.sh self-test
 ```
 
-Jetson에서 빌드하면 ARM64용 `rose-sensors:jazzy` 이미지가 생성됩니다. 빌드 중 메모리가
-부족하면 `BUILD_JOBS=1 ./docker/build.sh`를 사용하세요. `self-test`는 외부 네트워크와
-센서 장치를 연결하지 않고 합성 영상 61프레임을 발행하고 구독합니다. 기본 출력은
+Jetson에서 `build.sh`를 실행하면 ARM64용 Jazzy 의존성 이미지가 생성됩니다. `compile.sh`는 마운트된 SDK를 별도 컨테이너에서 컴파일합니다. 메모리가
+부족하면 `BUILD_JOBS=1 ./docker/compile.sh`를 사용하세요. `self-test`는 외부 네트워크와
+센서 장치를 연결하지 않고 합성 영상 61프레임을 발행하고 구독합니다. 그다음 두 도메인 사이의 모의 Go2 LowState 전달과 rosbag 읽기를 검사합니다. 기본 영상 출력은
 `/camera/image/compressed`의 2880×1440 JPEG입니다.
 
-빌드된 이미지에서 장치를 열지 않고 센서 패키지의 설치 경로와 실행 인자를 확인할 수 있습니다.
+컴파일 후 장치를 열지 않고 센서 패키지의 설치 경로와 실행 인자를 확인할 수 있습니다.
 
 ```bash
 docker compose -f docker/docker-compose.yml run --rm sensors --show-args
@@ -47,10 +48,24 @@ docker compose -f docker/docker-compose.yml run --rm sensors --show-args
 | `./docker/run.sh lidar` | `/lidar/scan`, `/imu/data` |
 | `./docker/run.sh camera` | `/camera/image/compressed` |
 | `./docker/run.sh both` | `/lidar/scan`, `/imu/data`, `/camera/image/compressed` |
+| `./docker/run.sh go2` | `/go2/lowstate` |
+| `./docker/run.sh all` | `both`의 세 토픽과 `/go2/lowstate` |
 
 PC와 Jetson은 기본적으로 `ROS_DOMAIN_ID=1`과 `rmw_cyclonedds_cpp`를 사용합니다.
 발행 터미널을 열어 둔 채 [노트북에서 원본 토픽과 RViz2를 확인](../README.md#노트북에서-토픽과-rviz2-확인)하세요.
 모드를 바꾸려면 Jetson 발행 터미널에서 `Ctrl+C`로 종료한 뒤 원하는 명령을 실행합니다.
+
+## Go2 상태 수신
+
+`go2`와 `all`은 `rose_go2_bridge`로 유선 도메인 0의 `/lowstate`를 내비게이션 도메인(기본 1)의 `/go2/lowstate`로 전달합니다. 보행 제어나 속도 명령은 시작하지 않습니다.
+`JETSON_IP`는 노트북과 통신하는 주소이고, `GO2_IP`는 **Jetson에 할당한 Go2 쪽 유선 주소**입니다. 비우면 `network.yaml`의 `go2_ip`(기본 `192.168.123.99`)를 사용합니다. Go2 본체 주소와 구분하세요.
+Go2 없이 MID-360과 X5만 사용할 때는 `both`를 선택합니다. 같은 센서의 호스트 발행기와 동시에 실행하지 마세요.
+
+`all` 또는 `go2` 실행 중 Jetson의 다른 터미널에서 수신을 확인합니다.
+
+```bash
+docker exec rose-sensors bash -c 'source /opt/ros/jazzy/setup.bash && source /sensor/install/local_setup.bash && ros2 topic echo /go2/lowstate unitree_go/msg/LowState --qos-reliability best_effort --field tick --once'
+```
 
 ## 카메라 전송 방식
 
@@ -78,7 +93,7 @@ cd ~/ROSE-System/rose_sensor_sdk
 이 명령은 실행 중인 `rose-sensors` 안에서 Jetson 사용자 권한으로 `rose-rviz`를 실행합니다.
 호스트 네트워크로 로컬 X11 디스플레이에 연결하며 소프트웨어 렌더링을 사용합니다.
 RViz2 플러그인이 아래 원본 토픽을 직접 구독합니다. 창을 닫아도 센서 발행은 계속됩니다.
-RViz2가 포함되기 전에 만든 이미지는 먼저 `./docker/build.sh`로 갱신하고 센서 컨테이너를 다시 생성하세요.
+기존 이미지에서 전환할 때는 위의 최초 빌드와 컴파일을 모두 진행하세요.
 
 | 원본 토픽 | 메시지 타입 | RViz2 표시 방식 |
 | --- | --- | --- |
@@ -92,18 +107,27 @@ RViz2가 포함되기 전에 만든 이미지는 먼저 `./docker/build.sh`로 �
 
 ## 마운트와 변경 반영
 
-이미지를 다시 빌드해도 실행 중인 `rose-sensors`는 기존 이미지를 계속 사용합니다.
-새 버전으로 전환할 때는 Jetson에서 `./docker/build.sh`와 `./docker/run.sh self-test`를 먼저 실행합니다.
-그다음 기존 발행 터미널에서 `Ctrl+C`로 종료하고 `./docker/run.sh both` 등 사용하던 모드로 다시 시작하세요.
-전환 중 센서 발행이 잠시 끊기며 해당 컨테이너의 셸과 RViz2 창이 닫힙니다.
+SDK 루트에서 실행합니다. 기존 발행기와 RViz를 종료한 뒤 변경 내용을 적용하세요.
+예전 소스 내장 이미지에서 전환할 때는 `./docker/build.sh`와 `./docker/compile.sh`를 순서대로 실행합니다.
 
-| 항목 | 동작 |
+| 변경 내용 | 다시 실행하기 전에 필요한 작업 |
 | --- | --- |
-| `docker/.env` | 다음 실행부터 적용됩니다. 현재 셸에 같은 이름으로 `export`한 값이 우선합니다. |
-| 센서 설정 | [src/rose_sensor_bringup/config](../src/rose_sensor_bringup/config/)를 `/sensor/install/rose_sensor_bringup/share/rose_sensor_bringup/config`에 읽기 전용으로 연결합니다. JSON 또는 YAML 변경 후 컨테이너를 다시 실행합니다. |
-| MID-360 | 호스트 네트워크를 사용해 유선 UDP를 수신하고 PC에 ROS 2 토픽을 발행합니다. |
-| X5 | `camera`와 `both`에서만 `X5_DEVICE` 장치 하나를 컨테이너의 `/dev/video0`에 연결합니다. USB 재연결 후 장치 번호를 확인하세요. |
-| 소스 및 빌드 결과 | 소스와 실행 파일은 이미지에 포함됩니다. C++ 코드, launch 파일, Dockerfile 변경 시 `./docker/build.sh`로 다시 빌드합니다. |
+| Dockerfile 또는 시스템 의존성 | `./docker/build.sh` 후 `./docker/compile.sh` |
+| 드라이버, Go2 브리지, 메시지, launch, RViz 소스 | `./docker/compile.sh` |
+| `docker/.env` 또는 `src/rose_sensor_bringup/config/` | 재컴파일 없이 다시 실행 |
 
-별도의 `-v`, `--privileged`, 전체 `/dev` 연결은 필요 없습니다. SDK 전체를
-`/sensor`에 마운트하면 이미지에서 빌드한 `/sensor/install`이 가려집니다.
+`./docker/run.sh`는 이미지 버전과 컴파일한 소스를 따로 검사합니다.
+`git pull` 후 소스가 달라지면 컴파일 명령을 안내합니다. 실행 중인 노드는 자동으로 교체되지 않습니다.
+
+| 호스트 (SDK 기준) | 컨테이너 | 접근 |
+| --- | --- | --- |
+| `src/`, `third_party/`, `tests/` | `/sensor/src`, `/sensor/third_party`, `/sensor/tests` | 읽기 전용 |
+| `docker/entrypoint.sh` | `/sensor/entrypoint.sh` | 읽기 전용 |
+| `build/jetson/`, `log/jetson/` | `/sensor/build`, `/sensor/log` | 컴파일할 때만 읽기·쓰기 |
+| `install/jetson/` | `/sensor/install` | 컴파일 중 읽기·쓰기, 실행 중 읽기 전용 |
+| `src/rose_sensor_bringup/config/` | `/sensor/install/rose_sensor_bringup/share/rose_sensor_bringup/config` | 실행 중 읽기 전용 |
+
+컴파일은 호스트 사용자 권한으로 실행됩니다. 결과는 컨테이너가 종료된 뒤에도 남습니다.
+Humble 빌드와 분리되어 있으며, 노트북과 Jetson은 각자 자기 장치에서 컴파일합니다.
+`docker/.env`와 동일한 이름의 셸 환경 변수가 있으면 셸 값이 우선합니다.
+`camera`, `both`, `all`은 지정한 X5 캡처 장치만 `/dev/video0`에 연결합니다.

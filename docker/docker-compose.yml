@@ -1,36 +1,66 @@
 name: rose-sensors
 
+x-workspace: &workspace
+  image: ${ROSE_SENSORS_IMAGE:-rose-sensors:jazzy}
+  init: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  entrypoint: ["/bin/bash", "/sensor/entrypoint.sh"]
+
+x-runtime: &runtime
+  <<: *workspace
+  volumes:
+    - &src ../src:/sensor/src:ro
+    - &deps ../third_party:/sensor/third_party:ro
+    - &tests ../tests:/sensor/tests:ro
+    - &entry ./entrypoint.sh:/sensor/entrypoint.sh:ro
+    - type: bind
+      source: ../install/jetson
+      target: /sensor/install
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ../src/rose_sensor_bringup/config
+      target: /sensor/install/rose_sensor_bringup/share/rose_sensor_bringup/config
+      read_only: true
+      bind:
+        create_host_path: false
+
 services:
   sensors:
-    image: &image ${ROSE_SENSORS_IMAGE:-rose-sensors:jazzy}
+    <<: *runtime
     build:
       context: ..
       dockerfile: docker/Dockerfile
-      args:
-        BUILD_JOBS: ${BUILD_JOBS:-2}
-    init: true
     network_mode: host
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
     environment:
       CAMERA_TRANSPORT: "${CAMERA_TRANSPORT:-compressed}"
+      GO2_IP: ${GO2_IP:-}
       JETSON_IP: ${JETSON_IP:-}
       ROS_DOMAIN_ID: "${ROS_DOMAIN_ID:-1}"
       RMW_IMPLEMENTATION: rmw_cyclonedds_cpp
-    volumes:
-      - type: bind
-        source: ../src/rose_sensor_bringup/config
-        target: /sensor/install/rose_sensor_bringup/share/rose_sensor_bringup/config
-        read_only: true
-        bind:
-          create_host_path: false
     command: [lidar]
 
-  self-test:
-    image: *image
-    profiles: [test]
-    init: true
+  compile:
+    <<: *workspace
+    profiles: [build]
     network_mode: none
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
+    environment:
+      HOME: /tmp
+      BUILD_JOBS: "${BUILD_JOBS:-2}"
+    volumes:
+      - *src
+      - *deps
+      - *tests
+      - *entry
+      - ../build/jetson:/sensor/build
+      - ../install/jetson:/sensor/install
+      - ../log/jetson:/sensor/log
+    command: [compile]
+
+  self-test:
+    <<: *runtime
+    profiles: [test]
+    network_mode: none
     command: [self-test]

@@ -4,7 +4,7 @@ Jetson에서 **Livox MID-360의 점군·IMU와 Insta360 X5의 영상**을 ROS 2 
 노트북에서 ROS 2 Jazzy를 사용한다면 양쪽 모두 ROS 2 Jazzy로 실행하는 [Docker 방식](#jetson에서-docker로-시작하기)을 권장합니다.
 장치별로 [Humble 호스트에서 직접 실행](#ros-2-humble에서-직접-실행하기)하거나 [Go2 상태를 수신](#unitree-go2-상태-수신)할 수도 있습니다.
 
-**Go2와 MID-360을 같은 스위치에 연결하고 X5를 USB로 사용할 때** Jetson의 Humble 호스트에서 [세 장치 동시 실행](#세-장치-동시-실행)을 참고하세요.
+**Go2와 MID-360을 같은 스위치에 연결하고 X5를 USB로 사용할 때** Jazzy Docker에서 `./docker/run.sh all`을 사용하세요. [Humble 호스트 실행](#세-장치-동시-실행)도 지원합니다.
 
 **Docker 설정을 마쳤다면** Jetson의 `rose_sensor_sdk`에서 `./docker/run.sh both`를 실행하고
 [노트북에서 토픽과 RViz2 확인](#노트북에서-토픽과-rviz2-확인)으로 이동하세요. Jetson에서 RViz2를 열 필요는 없습니다.
@@ -14,6 +14,7 @@ Jetson에서 **Livox MID-360의 점군·IMU와 Insta360 X5의 영상**을 ROS 2 
 | Jetson | `/lidar/scan` | `livox_ros_driver2/msg/CustomMsg` | MID-360 점군 |
 | Jetson | `/imu/data` | `sensor_msgs/msg/Imu` | 가속도와 각속도 |
 | Jetson | `/camera/image/compressed` | `sensor_msgs/msg/CompressedImage` | X5 원본 JPEG, 2880×1440 |
+| Jetson (go2 또는 all) | `/go2/lowstate` | `unitree_go/msg/LowState` | Go2 유선 도메인 0에서 내비게이션 도메인으로 전달 |
 | Jetson (raw 또는 both) | `/camera/image` | `sensor_msgs/msg/Image` | AI와 RViz용 파노라마, 1920×640 BGR8 |
 
 기본 설정에서 Jetson은 압축 영상만 발행합니다. [영상 전송 모드](#노트북에서-영상-받기)에 따라 구독할 토픽을 선택하세요.
@@ -27,8 +28,8 @@ Jetson에서 **Livox MID-360의 점군·IMU와 Insta360 X5의 영상**을 ROS 2 
 | [rose_go2_bridge](src/rose_go2_bridge/) | Jetson / PC | Go2 유선 DDS에서 Wi-Fi 도메인으로 전달, PC에서 조회와 기록 |
 | [rose_sensor_view](src/rose_sensor_view/) | Jetson | 원본 Livox 점군과 IMU를 표시하는 RViz 플러그인 |
 
-Jetson 이미지는 센서 드라이버와 `rose_sensor_bringup`, RViz 플러그인을 빌드합니다.
-기존 설치는 [Jetson 이미지 갱신](docker/README.md#마운트와-변경-반영)을 참고하세요.
+Docker 이미지는 Jazzy와 의존성을 제공합니다. `./docker/compile.sh`는 Jetson의 소스를 마운트해 센서 드라이버, Go2 브리지, 메시지, 실행 패키지와 RViz 플러그인을 빌드합니다.
+소스 수정 후에는 센서 발행을 종료하고 `./docker/compile.sh`를 실행한 다음 다시 시작하세요. [마운트와 변경 반영](docker/README.md#마운트와-변경-반영)을 참고하세요.
 
 ## Jetson에서 Docker로 시작하기
 
@@ -43,12 +44,13 @@ Jetson에 Docker Engine과 Compose v2 이상이 필요합니다. `v4l2-ctl`은 U
 cd ~/ROSE-System/rose_sensor_sdk
 docker compose version
 ./docker/build.sh
+./docker/compile.sh
 ./docker/run.sh self-test
 ```
 
 `self-test`는 외부 네트워크와 장치 없이 합성 JPEG 61프레임을 검사합니다.
-마지막에 `/camera/image/compressed: 61 frames`가 나오면 성공입니다. 빌드 중 메모리가 부족하면
-`BUILD_JOBS=1 ./docker/build.sh`로 다시 시도하세요.
+JPEG 수신 뒤 모의 Go2 메시지 전달과 기록을 검사합니다. 마지막에 `Verified ... forwarded LowState messages`가 표시됩니다. 빌드 중 메모리가 부족하면
+`BUILD_JOBS=1 ./docker/compile.sh`로 다시 시도하세요.
 
 ### 2. 네트워크와 카메라 설정 저장
 
@@ -79,6 +81,8 @@ JETSON_IP=192.168.0.54
 ROS_DOMAIN_ID=1
 X5_DEVICE=/dev/video0
 CAMERA_TRANSPORT=compressed
+# Go2 사용 시 Jetson의 Go2 연결용 유선 주소
+GO2_IP=192.168.123.99
 ```
 
 `X5_DEVICE`는 Jetson에서 **MJPG 2880×1440, 30 fps**를 지원하는 영상 입력입니다.
@@ -86,7 +90,7 @@ CAMERA_TRANSPORT=compressed
 `/dev/v4l/by-id/…-video-index0`의 실제 전체 경로를 사용하세요. USB 재연결로 번호가 바뀌어도 같은 카메라를 찾을 수 있습니다.
 
 `docker/.env`는 Git에 포함되지 않으며 셸에서 직접 `export`한 값이 우선합니다. 설정을 바꾸면 컨테이너를 종료하고 다시 실행하세요.
-환경 변수나 센서 설정만 변경한 경우 이미지 재빌드는 필요 없습니다.
+환경 변수나 `src/rose_sensor_bringup/config/`의 JSON·YAML만 변경했다면 컨테이너를 다시 실행하면 됩니다.
 
 ### 3. 센서 발행과 종료
 
@@ -97,6 +101,10 @@ Jetson 터미널에서 아래 명령 **하나**를 실행하고 터미널을 열
 | `./docker/run.sh both` | LiDAR + IMU + X5 | `JETSON_IP`, `X5_DEVICE` |
 | `./docker/run.sh lidar` | LiDAR + IMU | `JETSON_IP` |
 | `./docker/run.sh camera` | X5 | `JETSON_IP`, `X5_DEVICE` |
+| `./docker/run.sh go2` | Go2 상태만 | `JETSON_IP`, Jetson의 Go2 유선 주소 |
+| `./docker/run.sh all` | LiDAR + IMU + X5 + Go2 상태 | `JETSON_IP`, `X5_DEVICE`, Jetson의 Go2 유선 주소 |
+
+`go2`와 `all`은 [Go2 도메인 설정](docker/README.md#go2-상태-수신)에 따라 `/lowstate`를 전달합니다. Scout는 `both`를 사용하세요.
 
 종료하려면 발행 터미널에서 `Ctrl+C`를 한 번 누릅니다. 종료가 지연되면 다른 터미널에서
 `docker stop -t 10 rose-sensors`를 실행합니다. 컨테이너 내부의 셸과 RViz2도 함께 종료됩니다.
@@ -175,7 +183,7 @@ RViz2의 Image 표시에서 `/camera/image`를 선택하고 신뢰도를 Best Ef
 | Wi-Fi 변경 후 `ddsi_udp_conn_write` 반복 | `ip -br -4 addr`로 새 IP를 확인하고 `JETSON_IP`를 갱신합니다. 이전 셸 값을 `unset JETSON_IP`로 해제하고 컨테이너를 다시 시작하세요. |
 | `CustomMsg is invalid` | 센서 컨테이너에서는 `source /sensor/install/local_setup.bash`, Humble 호스트에서는 SDK 루트에서 `source build/livox-install/local_setup.bash`를 실행하세요. |
 | JPEG는 수신되지만 `/camera/image`가 없음 | 기본 압축 모드입니다. [영상 전송 모드](#노트북에서-영상-받기)를 확인하세요. |
-| `rviz2: command not found` | 최신 이미지로 센서 컨테이너를 다시 생성한 뒤 Jetson 데스크톱에서 `./docker/rviz.sh`를 실행하세요. |
+| `rviz2: command not found` | `./docker/build.sh`와 `./docker/compile.sh`로 갱신하고 센서 컨테이너를 다시 실행한 뒤 Jetson 데스크톱에서 `./docker/rviz.sh`를 실행하세요. |
 | 토픽 목록에 기본 토픽만 표시됨 | 양쪽의 ROS 도메인과 네트워크를 확인합니다. `docker/.env` 값은 일반 호스트 셸에 자동으로 적용되지 않습니다. |
 | `docker.sock` 접근 거부 | `id -nG`로 현재 셸의 그룹을 확인하세요. 이미 Docker 그룹에 등록했다면 다시 로그인하거나 `newgrp docker`를 실행하세요. |
 

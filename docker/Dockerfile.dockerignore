@@ -1,14 +1,2 @@
+# The SDK workspace is mounted by Compose.
 **
-!docker/entrypoint.sh
-!third_party/Livox-SDK2/**
-!src/livox_ros_driver2/**
-!src/insta360_x5_ros2/**
-!src/rose_sensor_bringup/**
-!tests/*.py
-!src/rose_sensor_view/CMakeLists.txt
-!src/rose_sensor_view/display.cpp
-!src/rose_sensor_view/package.xml
-!src/rose_sensor_view/plugins.xml
-!src/rose_sensor_view/jazzy.sh
-**/__pycache__/
-**/*.pyc

@@ -23,7 +23,11 @@ find_package(ament_cmake REQUIRED)
 
 find_package(geometry_msgs REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
-find_package(rosidl_generator_dds_idl REQUIRED)
+# Cyclone DDS uses the regular ROS interfaces. Extra Connext IDL is optional.
+option(UNITREE_CONNEXT_IDL "Generate additional Connext DDS IDL" ON)
+if(UNITREE_CONNEXT_IDL)
+  find_package(rosidl_generator_dds_idl REQUIRED)
+endif()
 
 rosidl_generate_interfaces(${PROJECT_NAME}
         "msg/AudioData.msg"
@@ -53,17 +57,17 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   DEPENDENCIES geometry_msgs
 )
 
-rosidl_generate_dds_interfaces(
-  ${rosidl_generate_interfaces_TARGET}__dds_connext_idl
-  IDL_TUPLES ${rosidl_generate_interfaces_IDL_TUPLES}
-  OUTPUT_SUBFOLDERS "dds_connext"
-)
-add_dependencies(
-  ${PROJECT_NAME}
-  ${PROJECT_NAME}__dds_connext_idl
-)
-
-
+if(UNITREE_CONNEXT_IDL)
+  rosidl_generate_dds_interfaces(
+    ${rosidl_generate_interfaces_TARGET}__dds_connext_idl
+    IDL_TUPLES ${rosidl_generate_interfaces_IDL_TUPLES}
+    OUTPUT_SUBFOLDERS "dds_connext"
+  )
+  add_dependencies(
+    ${PROJECT_NAME}
+    ${PROJECT_NAME}__dds_connext_idl
+  )
+endif()
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)

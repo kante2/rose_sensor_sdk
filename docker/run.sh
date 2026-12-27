@@ -3,8 +3,8 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 
 usage() {
-    echo "Usage: ./docker/run.sh {self-test|lidar|camera|both}"
-    echo "Set JETSON_IP for hardware runs and X5_DEVICE for camera or both."
+    echo "Usage: ./docker/run.sh {compile|self-test|lidar|camera|both|go2|all}"
+    echo "Set JETSON_IP for hardware runs and X5_DEVICE for camera, both or all."
 }
 
 if (( $# != 1 )); then
@@ -13,10 +13,26 @@ if (( $# != 1 )); then
 fi
 compose=(docker compose -f docker-compose.yml)
 case "$1" in
-    self-test) exec "${compose[@]}" run --rm --pull never self-test ;;
-    lidar) ;;
-    camera|both) compose+=(-f camera.yml) ;;
+    compile|self-test|lidar|go2) ;;
+    camera|both|all) compose+=(-f camera.yml) ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
 esac
+image=$("${compose[@]}" config --images sensors)
+key=$(sha256sum Dockerfile | cut -d" " -f1)
+if ! built=$(docker image inspect --format '{{index .Config.Labels "io.rose.sensor-sdk.key"}}' "$image") || [[ "$built" != "$key" ]]; then
+    echo "$image is missing or outdated. Run ./docker/build.sh on this machine." >&2
+    exit 1
+fi
+if [[ "$1" == compile ]]; then
+    mkdir -p ../{build,install,log}/jetson
+    exec "${compose[@]}" run --rm --pull never --user "$(id -u):$(id -g)" compile
+fi
+if [[ ! -f ../install/jetson/.rose-source ]]; then
+    echo "Jazzy workspace missing. Run ./docker/compile.sh first." >&2
+    exit 1
+fi
+if [[ "$1" == self-test ]]; then
+    exec "${compose[@]}" run --rm --pull never self-test
+fi
 exec "${compose[@]}" run --rm --pull never --name rose-sensors sensors "$1"
