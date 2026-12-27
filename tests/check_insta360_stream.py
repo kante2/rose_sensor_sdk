@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--mode', choices=['raw', 'compressed', 'both'], default='compressed')
-    parser.add_argument('--decoder', help='Path to the built rose_camera_decoder x5_decoder')
+    parser.add_argument('--decoder', help='Path to an external X5 JPEG decoder executable')
     args = parser.parse_args()
     if args.decoder and args.mode != 'compressed':
         parser.error('Only start the PC decoder with compressed-only input')

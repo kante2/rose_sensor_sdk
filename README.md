@@ -1,7 +1,7 @@
 # ROSE Sensor SDK
 
 Jetson에서 **Livox MID-360의 점군·IMU와 Insta360 X5의 영상**을 ROS 2 토픽으로 발행합니다.
-노트북에서 `rose-nav`를 사용한다면 양쪽 모두 ROS 2 Jazzy로 실행하는 [Docker 방식](#jetson에서-docker로-시작하기)을 권장합니다.
+노트북에서 ROS 2 Jazzy를 사용한다면 양쪽 모두 ROS 2 Jazzy로 실행하는 [Docker 방식](#jetson에서-docker로-시작하기)을 권장합니다.
 장치별로 [Humble 호스트에서 직접 실행](#ros-2-humble에서-직접-실행하기)하거나 [Go2 상태를 수신](#unitree-go2-상태-수신)할 수도 있습니다.
 
 **Go2와 MID-360을 같은 스위치에 연결하고 X5를 USB로 사용할 때** Jetson의 Humble 호스트에서 [세 장치 동시 실행](#세-장치-동시-실행)을 참고하세요.
@@ -14,10 +14,9 @@ Jetson에서 **Livox MID-360의 점군·IMU와 Insta360 X5의 영상**을 ROS 2 
 | Jetson | `/lidar/scan` | `livox_ros_driver2/msg/CustomMsg` | MID-360 점군 |
 | Jetson | `/imu/data` | `sensor_msgs/msg/Imu` | 가속도와 각속도 |
 | Jetson | `/camera/image/compressed` | `sensor_msgs/msg/CompressedImage` | X5 원본 JPEG, 2880×1440 |
-| 노트북 | `/camera/image` | `sensor_msgs/msg/Image` | AI와 RViz용 파노라마, 1920×640 BGR8 |
+| Jetson (raw 또는 both) | `/camera/image` | `sensor_msgs/msg/Image` | AI와 RViz용 파노라마, 1920×640 BGR8 |
 
-기본 설정에서 **Jetson은 압축 영상만 발행**합니다. 노트북에서 [X5 디코더](#노트북에서-영상-받기)를 시작하기 전에는
-`/camera/image`가 없어도 정상입니다. LiDAR와 IMU는 영상 디코더 없이 수신할 수 있습니다.
+기본 설정에서 Jetson은 압축 영상만 발행합니다. [영상 전송 모드](#노트북에서-영상-받기)에 따라 구독할 토픽을 선택하세요.
 
 ## 패키지 구성
 
@@ -27,14 +26,9 @@ Jetson에서 **Livox MID-360의 점군·IMU와 Insta360 X5의 영상**을 ROS 2 
 | [rose_go2_receiver](src/rose_go2_receiver/) | Jetson | Unitree SDK2로 동일 도메인에서 LowState 전달 |
 | [rose_go2_bridge](src/rose_go2_bridge/) | Jetson / PC | Go2 유선 DDS에서 Wi-Fi 도메인으로 전달, PC에서 조회와 기록 |
 | [rose_sensor_view](src/rose_sensor_view/) | Jetson | 원본 Livox 점군과 IMU를 표시하는 RViz 플러그인 |
-| `rose_navigation`의 [rose_camera_decoder](../rose_navigation/rose_robot_ws/src/rose_camera_decoder/) | 노트북 | X5 JPEG를 구독해 비압축 영상을 발행 |
 
 Jetson 이미지는 센서 드라이버와 `rose_sensor_bringup`, RViz 플러그인을 빌드합니다.
-노트북에는 `rose_navigation`만 있으면 됩니다. [rose_bringup](../rose_navigation/rose_robot_ws/src/base_autonomy/bringup/)은
-Go2·Scout 프로필과 주행 스택을 관리하고 압축 모드에서만 디코더를 실행합니다.
-
-기존 설치를 업데이트할 때는 [Jetson 이미지 갱신](docker/README.md#마운트와-변경-반영)과
-[노트북 디코더 연결](../rose_navigation/rose_robot_ws/README.md#x5-영상-수신)을 각각 진행하세요.
+기존 설치는 [Jetson 이미지 갱신](docker/README.md#마운트와-변경-반영)을 참고하세요.
 
 ## Jetson에서 Docker로 시작하기
 
@@ -143,89 +137,35 @@ Wi-Fi를 거친 수신 주기는 노트북에서 확인하세요.
 
 ## 노트북에서 토픽과 RViz2 확인
 
-아래 예시는 Jetson에서 `./docker/run.sh both`를 실행한 상태를 기준으로 합니다.
-**LiDAR와 IMU만 사용한다면** `./docker/run.sh lidar`를 실행하고 2단계의 JPEG 확인을 건너뛰세요.
-3단계에서는 `camera_transport:=off`를 지정합니다.
-
-노트북에서 처음 실행한다면 [PC 워크스페이스 빌드](../rose_navigation/rose_robot_ws/README.md#pc에서-빌드)를 먼저 마치세요.
-두 컴퓨터는 같은 ROS 도메인을 사용합니다. Jetson의 `docker/.env`는 노트북에 자동으로 적용되지 않습니다.
-
-### 1. 노트북에서 컨테이너 열기
-
-노트북의 그래픽 데스크톱에서 실행합니다. 통합 저장소를 사용하면 `~/rose_navigation`을 `~/ROSE-System/rose_navigation`으로 바꾸세요. `ROS_DOMAIN_ID`는 Jetson에 저장한 값과 맞춥니다.
+Jetson에서 `./docker/run.sh both`를 실행하고, 노트북의 ROS 도메인을 Jetson과 맞춥니다.
+LiDAR와 IMU만 실행했다면 영상 확인은 생략하세요.
 
 ```bash
-cd ~/rose_navigation/rose_robot_ws/docker
-export ROS_DOMAIN_ID=1
-docker compose up -d rose-nav
-docker compose exec rose-nav bash
-```
-
-### 2. 원본 토픽 수신 확인
-
-`rose-nav` 안에서 실행합니다. 점군의 포인트 수와 IMU의 각속도가 한 번씩 출력되는지 확인합니다.
-마지막 명령은 JPEG 수신 주기를 표시하며 `Ctrl+C`로 끝냅니다. 이 단계에서는 디코더가 필요 없습니다.
-
-```bash
-cd /workspace
-source install/setup.bash
+source /opt/ros/jazzy/setup.bash
+export ROS_DOMAIN_ID=1 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 ros2 topic list -t
-ros2 topic echo /lidar/scan livox_ros_driver2/msg/CustomMsg --field point_num --once
-ros2 topic echo /imu/data sensor_msgs/msg/Imu --field angular_velocity --once
+ros2 topic echo /imu/data sensor_msgs/msg/Imu --field angular_velocity --qos-reliability best_effort --once
 ros2 topic hz /camera/image/compressed
 ```
 
-### 3. 주행 명령 없이 지도와 영상 보기
-
-같은 컨테이너에서 실행합니다. Scout는 `robot:=scout`으로 바꾸세요.
-이 모드는 SLAM과 지형 분석을 실행하고 주행 명령을 발행하지 않습니다.
+`hz`는 `Ctrl+C`로 종료합니다. 점군은 노트북에서 `livox_ros_driver2` 메시지 패키지의 환경을 불러온 뒤 확인하세요.
 
 ```bash
-ros2 launch rose_bringup navigation.launch.py \
-  robot:=go2 sensors_only:=true drive:=false rviz:=true camera_transport:=compressed
+ros2 topic echo /lidar/scan livox_ros_driver2/msg/CustomMsg --field point_num --qos-reliability best_effort --once
 ```
-
-| 확인할 항목 | Jetson의 센서 RViz2 | 노트북의 주행 RViz2 |
-| --- | --- | --- |
-| 고정 좌표계 | `livox_frame` | `map` |
-| 점군 | **MID-360**에서 원본 `/lidar/scan` 표시 | **RegScan**에서 SLAM이 생성한 `/registered_scan` 표시 |
-| 영상 | **Insta360 X5**에서 `/camera/image/compressed` 표시 | **Image**에서 디코더가 복원한 `/camera/image` 표시 |
 
 ## 노트북에서 영상 받기
 
-**영상만 확인할 때** 다음 두 방법 중 하나를 선택합니다. 위의 `navigation.launch.py`가 압축 모드로 실행 중이면
-이미 디코더가 동작하므로 추가로 실행하지 마세요.
+`./docker/run.sh both`는 MID-360과 X5를 함께 실행합니다. 영상 형식은 Jetson의 `docker/.env`에 별도로 지정합니다.
 
-**노트북에서 `rose-nav`를 빌드했다면** 컨테이너 안에서 다음 명령을 실행합니다.
-
-```bash
-cd /workspace
-source install/setup.bash
-ros2 run rose_camera_decoder x5_decoder
-```
-
-**Docker 없이 영상만 확인할 때**는 노트북의 `rose_navigation`에서 [디코더만 빌드](../rose_navigation/rose_robot_ws/README.md#디코더만-빌드하기)하세요.
-Jetson과 같은 `ROS_DOMAIN_ID`를 사용합니다.
-
-디코더는 `/camera/image` 구독자가 있을 때만 JPEG를 요청합니다. 노트북의 다른 터미널에서
-같은 ROS 환경을 불러온 뒤 `ros2 topic hz /camera/image`를 실행하거나 RViz2에서
-**Image** 표시를 추가하고 토픽을 `/camera/image`, 신뢰도를 `Best Effort`로 선택하세요.
-디코더는 원본의 `header.stamp`와 `frame_id`를 그대로 전달합니다.
-
-### 카메라 전송 모드
-
-`./docker/run.sh both`는 **실행할 센서**를 선택합니다. **전송할 영상 형식**은 Jetson의 `docker/.env`에서
-`CAMERA_TRANSPORT`로 별도 지정합니다. 노트북의 launch 인자도 아래 표에 맞춰 설정하세요.
-
-| Jetson `CAMERA_TRANSPORT` | Jetson 발행 토픽 | 노트북 `navigation.launch.py` 인자 |
+| Jetson `CAMERA_TRANSPORT` | 발행 토픽 | 노트북에서 사용 |
 | --- | --- | --- |
-| `compressed` (기본) | `/camera/image/compressed` | `camera_transport:=compressed` (기본) |
-| `raw` | `/camera/image` | `camera_transport:=raw` |
-| `both` (비교용) | 두 영상 토픽 | `camera_transport:=both` |
+| `compressed` (기본) | `/camera/image/compressed` | 원본 JPEG. AI용 비압축 영상은 별도 디코더가 필요합니다. |
+| `raw` | `/camera/image` | AI 또는 RViz2에서 직접 구독합니다. |
+| `both` | 두 영상 토픽 | 압축 영상과 비압축 영상 비교에 사용합니다. |
 
-`raw`와 `both`에서는 Jetson이 이미 비압축 영상을 발행하므로 노트북 디코더를 따로 실행하지 마세요.
-압축 모드에서는 Jetson에서 노트북의 `/camera/image`를 구독하면 비압축 영상이 Wi-Fi로 되돌아옵니다.
-Jetson에서는 `/camera/image/compressed`를 확인하세요.
+RViz2의 Image 표시에서 `/camera/image`를 선택하고 신뢰도를 Best Effort로 지정하세요.
+비압축 1920×640 BGR 영상은 30 Hz에서 약 885 Mbit/s가 필요합니다.
 
 ## 문제 해결
 
@@ -234,13 +174,12 @@ Jetson에서는 `/camera/image/compressed`를 확인하세요.
 | `X5_DEVICE is missing` | `camera`와 `both`는 X5 경로가 필요합니다. [장치 확인](#2-네트워크와-카메라-설정-저장) 후 `docker/.env`를 수정하세요. |
 | Wi-Fi 변경 후 `ddsi_udp_conn_write` 반복 | `ip -br -4 addr`로 새 IP를 확인하고 `JETSON_IP`를 갱신합니다. 이전 셸 값을 `unset JETSON_IP`로 해제하고 컨테이너를 다시 시작하세요. |
 | `CustomMsg is invalid` | 센서 컨테이너에서는 `source /sensor/install/local_setup.bash`, Humble 호스트에서는 SDK 루트에서 `source build/livox-install/local_setup.bash`를 실행하세요. |
-| 노트북에서 `rose_camera_decoder`를 찾지 못함 | `rose-nav` 안에서 `ls /workspace/src/rose_camera_decoder/package.xml`로 소스 파일을 확인하고 [디코더 업데이트 절차](../rose_navigation/rose_robot_ws/README.md#x5-영상-수신)에 따라 두 패키지를 빌드하세요. |
-| JPEG는 수신되지만 `/camera/image`가 없음 | 노트북에서 `ros2 node list`로 `/x5_decoder`를 확인합니다. 압축 모드에서는 [디코더 단독 실행](#노트북에서-영상-받기) 또는 주행 launch 중 하나를 사용하세요. |
+| JPEG는 수신되지만 `/camera/image`가 없음 | 기본 압축 모드입니다. [영상 전송 모드](#노트북에서-영상-받기)를 확인하세요. |
 | `rviz2: command not found` | 최신 이미지로 센서 컨테이너를 다시 생성한 뒤 Jetson 데스크톱에서 `./docker/rviz.sh`를 실행하세요. |
 | 토픽 목록에 기본 토픽만 표시됨 | 양쪽의 ROS 도메인과 네트워크를 확인합니다. `docker/.env` 값은 일반 호스트 셸에 자동으로 적용되지 않습니다. |
 | `docker.sock` 접근 거부 | `id -nG`로 현재 셸의 그룹을 확인하세요. 이미 Docker 그룹에 등록했다면 다시 로그인하거나 `newgrp docker`를 실행하세요. |
 
-[Docker 마운트와 빌드 안내](docker/README.md) · [노트북의 X5 설정과 디코더 테스트](../rose_navigation/rose_robot_ws/README.md#x5-영상-수신)
+[Docker 마운트와 빌드 안내](docker/README.md)
 
 ## ROS 2 Humble에서 직접 실행하기
 
@@ -363,8 +302,7 @@ cd ~/ROSE-System/rose_sensor_sdk
 
 화면의 시간차는 영상 헤더 시각에서 스캔 중간 시각을 뺀 값입니다. 가장 가까운 영상이 80 ms보다
 멀면 `Unsynced clocks`를 표시하고 최신 영상과 점군을 사용합니다. 움직임 보정과 내부 영상 지연
-보정은 하지 않으므로 정지 상태에서 먼저 맞추세요. PC에서 추가 검증하려면
-[캘리브레이션 안내](../rose_navigation/rose_robot_ws/calibration/README.md)를 참고하세요.
+보정은 하지 않으므로 정지 상태에서 먼저 맞추세요.
 
 ### 센서 진단
 
@@ -430,8 +368,6 @@ v4l2-ctl --device=/dev/video2 --list-formats-ext
 유효한 스트림 시각이 없거나 시뮬레이션 시계를 사용하면 콜백의 ROS 시각을 사용합니다.
 이 값은 카메라 하드웨어의 절대 노출 시각과 다를 수 있습니다.
 
-[PC 내비게이션](../rose_navigation/rose_robot_ws/README.md#x5-영상-수신)이
-JPEG를 받아 중앙 2880×960 영역을 1920×640 BGR8로 줄이고 `/camera/image`로 발행합니다.
 기존처럼 Jetson에서 직접 비압축 영상을 발행하려면 `camera_transport:=raw`, 두 형식을 함께
 비교하려면 `camera_transport:=both`를 사용합니다. [설정 파일](src/rose_sensor_bringup/config/insta360_x5.yaml)의
 출력 크기와 수직 화각은 Jetson의 raw 출력에만 적용됩니다. `reliable:=true`로 QoS를 변경할 수 있습니다.
@@ -517,32 +453,11 @@ X5와 MID-360을 같은 Jetson에 연결했다면 두 드라이버를 빌드한 
 LiDAR 주소는 [mid360.json](src/rose_sensor_bringup/config/mid360.json)에서 관리합니다.
 별도 설정 파일은 `lidar_config:=/절대경로/mid360.json`으로 지정할 수 있습니다.
 
-PC에서 [실기체 워크스페이스](../rose_navigation/rose_robot_ws/README.md#pc에서-빌드)를 빌드했다면 호스트에서 아래 명령으로 두 입력, 위치, 점군과 지형을 한꺼번에 확인합니다. [점검 절차](../rose_navigation/README.md#livox-mid-360-실물-점검)에는 주소 설정과 오류 확인 방법이 있습니다.
-
-```bash
-cd ~/rose_navigation
-./check_mid360.sh
-```
-
-개별 토픽은 PC의 `rose-nav` Docker 컨테이너에서 확인합니다.
-`domain_id`를 변경했다면 PC의 `ROS_DOMAIN_ID`도 같은 값으로 맞춥니다.
-
-```bash
-export ROS_DOMAIN_ID=1 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
-ros2 topic echo /lidar/scan livox_ros_driver2/msg/CustomMsg --field point_num --once
-ros2 topic echo /imu/data sensor_msgs/msg/Imu --field angular_velocity --once
-```
+PC에서 [원본 토픽 수신 확인](#노트북에서-토픽과-rviz2-확인)을 진행하세요. `domain_id`를 변경했다면 PC의 `ROS_DOMAIN_ID`도 같은 값으로 맞춥니다.
 
 Humble과 Jazzy를 함께 사용할 때 노드 이름이 `_NODE_NAME_UNKNOWN_`으로 표시되거나
-Cyclone DDS에 `serdata.cpp` 경고가 나타날 수 있습니다. 이 경우 위 두 명령으로
+Cyclone DDS에 `serdata.cpp` 경고가 나타날 수 있습니다. 이 경우 `ros2 topic echo`로
 PC가 실제로 받는 센서 값을 확인하세요.
-
-PC의 `rose-nav` 컨테이너에서 아래 명령으로 속도 명령 없이 SLAM을 계속 실행할 수 있습니다.
-Scout에서는 `robot:=scout`을 사용합니다.
-
-```bash
-ros2 launch rose_bringup navigation.launch.py robot:=go2 sensors_only:=true drive:=false rviz:=false
-```
 
 #### 장비 없이 실행 설정 확인
 

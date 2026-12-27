@@ -57,16 +57,14 @@ PC와 Jetson은 기본적으로 `ROS_DOMAIN_ID=1`과 `rmw_cyclonedds_cpp`를 사
 `./docker/run.sh both`는 LiDAR, IMU, X5를 함께 시작합니다. 카메라 형식은
 `docker/.env`의 `CAMERA_TRANSPORT`에서 따로 설정합니다. 변경 후 컨테이너를 다시 시작하세요.
 
-| CAMERA_TRANSPORT | Jetson 발행 | PC의 navigation.launch.py 인자 |
-| --- | --- | --- |
-| `compressed` (기본) | `/camera/image/compressed` (원본 JPEG) | `camera_transport:=compressed` (기본) |
-| `raw` | `/camera/image` (1920×640 bgr8) | `camera_transport:=raw` |
-| `both` (비교용) | 두 토픽 | `camera_transport:=both` |
+| CAMERA_TRANSPORT | Jetson 발행 |
+| --- | --- |
+| `compressed` (기본) | `/camera/image/compressed` (원본 JPEG) |
+| `raw` | `/camera/image` (1920×640 bgr8) |
+| `both` (비교용) | 두 토픽 |
 
-[노트북 설정](../../rose_navigation/rose_robot_ws/README.md#x5-영상-수신)을
-따라 노트북의 `rose_navigation`에서 `rose_camera_decoder`와 `rose_bringup`을 빌드하세요. 노트북에 센서 SDK를 복사할 필요는 없습니다. 압축 모드에서는 PC의 디코더가 기존 AI와 RViz용 `/camera/image`를
-발행합니다. Jetson에서 이 비압축 토픽을 구독하면 Wi-Fi로 큰 영상이 돌아오므로 Jetson에서는
-`/camera/image/compressed`를 확인하세요. 센서 두 대의 시각 비교 전에 양쪽 컴퓨터의 시계를 동기화하세요.
+[노트북에서 비압축 영상을 받으려면](../README.md#노트북에서-영상-받기) 별도 디코더를 사용하거나 Jetson에서 `raw` 모드를 선택하세요.
+센서 두 대의 시각 비교 전에 양쪽 컴퓨터의 시계를 동기화하세요.
 
 ## Jetson 화면에서 컨테이너의 Jazzy RViz2 열기
 
