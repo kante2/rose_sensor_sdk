@@ -33,6 +33,7 @@ case "$mode" in
     *) echo 'Usage: scripts/run.sh {lidar|both|all|camera|go2|bridge|go2-lidar|collection|collection-wifi} [launch args...]' >&2; exit 2 ;;
 esac
 
+source "$project_dir/scripts/guard_sensors.sh" "$mode"
 source /opt/ros/humble/setup.bash
 if [[ "$mode" == all ]]; then
     if [[ ! -x "$project_dir/build/ros-install/rose_go2_bridge/lib/rose_go2_bridge/lowstate" ]]; then

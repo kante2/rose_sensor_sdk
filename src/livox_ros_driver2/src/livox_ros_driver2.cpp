@@ -129,6 +129,10 @@ DriverNode::DriverNode(const rclcpp::NodeOptions & node_options)
   int output_type = kOutputToRos;
   std::string frame_id;
 
+  const auto point_percent = this->declare_parameter<int>("point_percent", 100);
+  if (point_percent < 1 || point_percent > 100) {
+    throw std::invalid_argument("Livox point_percent must be in [1, 100]");
+  }
   this->declare_parameter("xfer_format", xfer_format);
   this->declare_parameter("multi_topic", 0);
   this->declare_parameter("data_src", data_src);
@@ -157,7 +161,11 @@ DriverNode::DriverNode(const rclcpp::NodeOptions & node_options)
   future_ = exit_signal_.get_future();
 
   /** Lidar data distribute control and lidar data source set */
-  lddc_ptr_ = std::make_unique<Lddc>(xfer_format, multi_topic, data_src, output_type, publish_freq, frame_id);
+  lddc_ptr_ = std::make_unique<Lddc>(xfer_format, multi_topic, data_src, output_type, publish_freq,
+                                      frame_id, point_percent);
+  if (xfer_format == kLivoxCustomMsg) {
+    DRIVER_INFO(*this, "CustomMsg point retention per laser line: %d%%", point_percent);
+  }
   lddc_ptr_->SetRosNode(this);
 
   if (data_src == kSourceRawLidar) {

@@ -42,6 +42,8 @@ def generate_launch_description():
         GroupAction([
             SetParameter(name='xfer_format', value=1, condition=navigation),
             SetParameter(name='multi_topic', value=0, condition=navigation),
+            SetParameter(name='point_percent', value=int(os.getenv('LIDAR_POINT_PERCENT', '60')),
+                         condition=navigation),
             SetRemap(src='/livox/lidar', dst='/lidar/scan', condition=navigation),
             SetRemap(src='/livox/imu', dst='/imu/data', condition=navigation),
             Node(

@@ -35,6 +35,7 @@ services:
       dockerfile: docker/Dockerfile
     network_mode: host
     environment:
+      LIDAR_POINT_PERCENT: "${LIDAR_POINT_PERCENT:-60}"
       CAMERA_TRANSPORT: "${CAMERA_TRANSPORT:-compressed}"
       GO2_IP: ${GO2_IP:-}
       JETSON_IP: ${JETSON_IP:-}

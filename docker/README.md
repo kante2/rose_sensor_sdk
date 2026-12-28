@@ -67,6 +67,14 @@ Go2 없이 MID-360과 X5만 사용할 때는 `both`를 선택합니다. 같은 �
 docker exec rose-sensors bash -c 'source /opt/ros/jazzy/setup.bash && source /sensor/install/local_setup.bash && ros2 topic echo /go2/lowstate unitree_go/msg/LowState --qos-reliability best_effort --field tick --once'
 ```
 
+## MID-360 전송량
+
+내비게이션 모드의 `/lidar/scan`은 기본적으로 `LIDAR_POINT_PERCENT=60`을 사용합니다. 발행 전 각 레이저 라인에서 다섯 점 중 세 점을 남기고 스캔 첫 점과 마지막 점을 유지합니다. 발행 주기, 시각, 태그, 라인 번호와 IMU는 그대로입니다. `point_num`은 실제 전송 점 수입니다. 수집 모드에는 적용하지 않습니다.
+
+`LIDAR_POINT_PERCENT`에는 1~100 사이의 정수를 지정합니다. 2만 점을 기준으로 60은 약 1만 2천 점, 50은 약 1만 점, 100은 원본에 해당합니다. 기존 `LIDAR_POINT_STRIDE` 대신 이 설정을 사용하세요.
+
+드라이버 소스 변경 후에는 Jetson에서 기존 발행을 종료하고 `./docker/compile.sh`를 한 번 실행합니다. 이후 `docker/.env`에서 값을 바꿀 때는 발행기만 재시작합니다. SLAM이 불안정하면 `LIDAR_POINT_PERCENT=100 ./docker/run.sh both`로 원본 밀도를 복구하세요. 같은 장치에서 Docker와 호스트 실행 스크립트는 중복 실행을 검사합니다.
+
 ## 카메라 전송 방식
 
 `./docker/run.sh both`는 LiDAR, IMU, X5를 함께 시작합니다. 카메라 형식은

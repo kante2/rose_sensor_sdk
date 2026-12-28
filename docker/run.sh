@@ -18,6 +18,13 @@ case "$1" in
     -h|--help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
 esac
+if [[ "$1" != compile && "$1" != self-test ]]; then
+    if [[ $(docker inspect --type container -f '{{.State.Running}}' rose-sensors 2>/dev/null) == true ]]; then
+        echo 'rose-sensors already running. Keep the current publisher or stop it before changing modes.' >&2
+        exit 1
+    fi
+    source ../scripts/guard_sensors.sh "$1"
+fi
 image=$("${compose[@]}" config --images sensors)
 key=$(sha256sum Dockerfile | cut -d" " -f1)
 if ! built=$(docker image inspect --format '{{index .Config.Labels "io.rose.sensor-sdk.key"}}' "$image") || [[ "$built" != "$key" ]]; then

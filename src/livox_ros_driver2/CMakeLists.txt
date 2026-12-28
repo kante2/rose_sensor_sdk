@@ -319,6 +319,8 @@ else(ROS_EDITION STREQUAL "ROS2")
 
   if(BUILD_TESTING)
     find_package(ament_cmake_gtest REQUIRED)
+    ament_add_gtest(test_point_sampler test/test_point_sampler.cpp)
+    target_include_directories(test_point_sampler PRIVATE src)
     ament_add_gtest(test_publication_health test/test_publication_health.cpp)
     target_include_directories(test_publication_health PRIVATE src)
     ament_target_dependencies(test_publication_health diagnostic_updater diagnostic_msgs)

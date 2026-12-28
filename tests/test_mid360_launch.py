@@ -21,7 +21,7 @@ class Mid360LaunchTest(unittest.TestCase):
         env = patch.dict(os.environ)
         env.start()
         self.addCleanup(env.stop)
-        for key in ('JETSON_IP', 'ROS_DOMAIN_ID', 'CAMERA_TRANSPORT'):
+        for key in ('JETSON_IP', 'ROS_DOMAIN_ID', 'CAMERA_TRANSPORT', 'LIDAR_POINT_PERCENT'):
             os.environ.pop(key, None)
 
     def commands(self, filename, **arguments):
@@ -60,8 +60,16 @@ class Mid360LaunchTest(unittest.TestCase):
         self.assertIn('address="192.168.0.54"', env['CYCLONEDDS_URI'])
         self.assertIn('xfer_format:=1', args)
         self.assertIn('multi_topic:=0', args)
+        self.assertIn('point_percent:=60', args)
         self.assertIn('/livox/lidar:=/lidar/scan', args)
         self.assertIn('/livox/imu:=/imu/data', args)
+
+    def test_density_override(self):
+        for percent in ('50', '100'):
+            with self.subTest(percent=percent):
+                os.environ['LIDAR_POINT_PERCENT'] = percent
+                args, _ = self.commands('navigation_sensors.launch.py')['livox_ros_driver2_node']
+                self.assertIn(f'point_percent:={percent}', args)
 
     def test_navigation_overrides(self):
         commands = self.commands('navigation_sensors.launch.py',
@@ -130,7 +138,8 @@ class Mid360LaunchTest(unittest.TestCase):
             args, env = self.commands('mid360.launch.py', wifi=wifi)['livox_ros_driver2_node']
             self.assertIn(f'address="{ip}"', env['CYCLONEDDS_URI'])
             self.assertEqual(env['ROS_DOMAIN_ID'], '0')
-            self.assertFalse(any('/livox/' in arg or 'xfer_format:=1' in arg for arg in args))
+            self.assertFalse(any('/livox/' in arg or 'xfer_format:=1' in arg or
+                                 'point_percent:=' in arg for arg in args))
 
     def test_required_node_exit(self):
         for filename in ['mid360.launch.py', 'insta360_x5.launch.py', 'go2_lowstate.launch.py']:

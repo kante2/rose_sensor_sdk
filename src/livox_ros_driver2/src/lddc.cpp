@@ -23,6 +23,7 @@
 //
 
 #include "lddc.h"
+#include "point_sampler.hpp"
 #include "comm/ldq.h"
 #include "comm/comm.h"
 
@@ -62,13 +63,14 @@ Lddc::Lddc(int format, int multi_topic, int data_src, int output_type,
 }
 #elif defined BUILDING_ROS2
 Lddc::Lddc(int format, int multi_topic, int data_src, int output_type,
-           double frq, std::string &frame_id)
+           double frq, std::string &frame_id, uint32_t point_percent)
     : transfer_format_(format),
       use_multi_topic_(multi_topic),
       data_src_(data_src),
       output_type_(output_type),
       publish_frq_(frq),
-      frame_id_(frame_id) {
+      frame_id_(frame_id),
+      point_percent_(point_percent) {
   publish_period_ns_ = kNsPerSecond / publish_frq_;
   lds_ = nullptr;
 #if 0
@@ -375,7 +377,6 @@ void Lddc::InitCustomMsg(CustomMsg& livox_msg, const StoragePacket& pkg, uint8_t
   livox_msg.header.stamp = rclcpp::Time(timestamp);
 #endif
 
-  livox_msg.point_num = pkg.points_num;
   if (lds_->lidars_[index].lidar_type == kLivoxLidarType) {
     livox_msg.lidar_id = lds_->lidars_[index].handle;
   } else {
@@ -387,7 +388,10 @@ void Lddc::InitCustomMsg(CustomMsg& livox_msg, const StoragePacket& pkg, uint8_t
 void Lddc::FillPointsToCustomMsg(CustomMsg& livox_msg, const StoragePacket& pkg) {
   uint32_t points_num = pkg.points_num;
   const std::vector<PointXyzlt>& points = pkg.points;
+  PointSampler sampler(point_percent_);
+  livox_msg.points.reserve(points_num);
   for (uint32_t i = 0; i < points_num; ++i) {
+    if (!sampler.keep(points[i].line, i + 1 == points_num)) continue;
     CustomPoint point;
     point.x = points[i].x;
     point.y = points[i].y;
@@ -399,6 +403,7 @@ void Lddc::FillPointsToCustomMsg(CustomMsg& livox_msg, const StoragePacket& pkg)
 
     livox_msg.points.push_back(std::move(point));
   }
+  livox_msg.point_num = static_cast<uint32_t>(livox_msg.points.size());
 }
 
 void Lddc::PublishCustomPointData(const CustomMsg& livox_msg, const uint8_t index) {
