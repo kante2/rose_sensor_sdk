@@ -286,31 +286,11 @@ cd ~/ROSE-System/rose_sensor_sdk
 - Go2를 사용하지 않을 때는 `./rviz.sh --no-go2`, X5가 raw만 발행할 때는 `CAMERA_TRANSPORT=raw ./rviz.sh`를 실행합니다.
 - 화면이 비어 있으면 `./source.sh --once`로 각 토픽의 수신 여부를 확인하세요. Go2 패널을 빌드하려면 `./scripts/build.sh bridge`로 메시지 패키지를 먼저 설치합니다.
 
-### X5 영상 위에 MID-360 점군 겹쳐 보기
+### X5와 MID-360 공간·시간 보정
 
-Jetson에서 `./scripts/run.sh both` 또는 `all`이 실행 중일 때 데스크톱 새 터미널에서 엽니다.
-RViz와 PC SLAM 없이도 X5 원본 파노라마와 한 번의 LiDAR 스캔을 같은 창에서 볼 수 있습니다.
+실제 보정은 [PC의 CMU 보정 패키지](../rose_navigation/autonomy_stack/calibration/README.md)를 사용합니다. Jetson에서는 X5와 외장 MID-360만 발행합니다. PC에서 SLAM 및 디코더를 실행하고 영상과 MID-360 IMU의 시간차를 측정한 뒤, SLAM 점군으로 위치와 각도를 맞춥니다. 측정값은 PC의 `data/calibration/go2/` 또는 `data/calibration/scout/`에 저장됩니다.
 
-```bash
-cd ~/ROSE-System/rose_sensor_sdk
-./overlay.sh
-```
-
-입력은 `/camera/image/compressed`의 2880×1440 JPEG와 `/lidar/scan`의 Livox CustomMsg입니다.
-빨강은 약 0.5 m 이내, 청록은 약 7.5 m 이상입니다. 최대 30 m까지 표시합니다.
-
-1. 장치를 고정하고 문틀이나 기둥이 보일 때 **Freeze**를 누릅니다. **LiDAR**로 점을 숨기거나 다시 띄웁니다.
-2. LiDAR 원점에서 카메라 중심까지 측정한 거리를 X(앞), Y(왼쪽), Z(위)에 m 단위로 넣습니다.
-   기본값 (0, 0, 0.25)는 Go2 설정에서 가져온 추정값입니다.
-3. **1/2**로 Roll, **3/4**로 Pitch, **5/6**으로 Yaw를 0.1°씩 줄이거나 늘립니다.
-   초기 Roll과 Yaw의 −90°는 광학 좌표계 변환을 포함합니다. 여러 방향과 거리에서 경계를 확인하세요.
-4. **Save pose**는 `data/x5_mid360_preview.json`에 CMU 형식의 위치(m)와 각도(rad)를 저장합니다.
-   다음 실행 때 자동으로 불러옵니다. **Reset** 후 다시 저장하면 초기값을 복원합니다.
-   주행 TF, AI 투영 설정 및 센서 드라이버에는 자동 적용하지 않습니다.
-
-화면의 시간차는 영상 헤더 시각에서 스캔 중간 시각을 뺀 값입니다. 가장 가까운 영상이 80 ms보다
-멀면 `Unsynced clocks`를 표시하고 최신 영상과 점군을 사용합니다. 움직임 보정과 내부 영상 지연
-보정은 하지 않으므로 정지 상태에서 먼저 맞추세요.
+PC에서 `./latency.sh go2 --save`와 `./overlay.sh go2 --xyz X Y Z`는 같은 CMU 도구를 호출합니다. X, Y, Z는 LiDAR 기준 카메라 위치를 미터로 입력합니다. 인자 없는 `./overlay.sh`는 기존 호스트에서 원본 JPEG와 Livox 점군을 확인하는 별도 미리보기입니다. 이 창의 저장값 `data/x5_mid360_preview.json`은 주행에 적용되지 않습니다.
 
 ### 센서 진단
 
