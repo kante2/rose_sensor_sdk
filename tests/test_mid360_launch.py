@@ -60,6 +60,7 @@ class Mid360LaunchTest(unittest.TestCase):
         self.assertIn('address="192.168.0.54"', env['CYCLONEDDS_URI'])
         self.assertIn('xfer_format:=1', args)
         self.assertIn('multi_topic:=0', args)
+        self.assertIn('qos_overrides./lidar/scan.publisher.depth:=5', args)
         self.assertIn('point_percent:=60', args)
         self.assertIn('/livox/lidar:=/lidar/scan', args)
         self.assertIn('/livox/imu:=/imu/data', args)
@@ -85,7 +86,7 @@ class Mid360LaunchTest(unittest.TestCase):
         args, env = commands['insta360_x5_node']
         self.assertEqual(self.camera_params['device'], '/dev/video8')
         self.assertEqual(self.camera_params['camera_transport'], 'both')
-        self.assertFalse(any('xfer_format' in arg or '/livox/' in arg or 'multi_topic' in arg
+        self.assertFalse(any('xfer_format' in arg or '/livox/' in arg or 'multi_topic' in arg or 'qos_overrides.' in arg
                              for arg in args))
         self.assertEqual(env['ROS_DOMAIN_ID'], '7')
         self.assertIn('address="192.168.0.42"', env['CYCLONEDDS_URI'])
@@ -139,7 +140,7 @@ class Mid360LaunchTest(unittest.TestCase):
             self.assertIn(f'address="{ip}"', env['CYCLONEDDS_URI'])
             self.assertEqual(env['ROS_DOMAIN_ID'], '0')
             self.assertFalse(any('/livox/' in arg or 'xfer_format:=1' in arg or
-                                 'point_percent:=' in arg for arg in args))
+                                 'point_percent:=' in arg or 'qos_overrides.' in arg for arg in args))
 
     def test_required_node_exit(self):
         for filename in ['mid360.launch.py', 'insta360_x5.launch.py', 'go2_lowstate.launch.py']:

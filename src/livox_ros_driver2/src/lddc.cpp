@@ -547,7 +547,10 @@ std::shared_ptr<rclcpp::PublisherBase> Lddc::CreatePublisher(uint8_t msg_type,
     } else if (kLivoxCustomMsg == msg_type) {
       DRIVER_INFO(*cur_node_,
           "%s publish use livox custom format", topic_name.c_str());
-      return cur_node_->create_publisher<CustomMsg>(topic_name, queue_size);
+      // Navigation overrides only the history depth on the remapped scan topic.
+      rclcpp::PublisherOptions options;
+      options.qos_overriding_options = rclcpp::QosOverridingOptions({rclcpp::QosPolicyKind::Depth});
+      return cur_node_->create_publisher<CustomMsg>(topic_name, queue_size, options);
     }
 #if 0
     else if (kPclPxyziMsg == msg_type)  {
