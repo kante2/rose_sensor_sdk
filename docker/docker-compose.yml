@@ -21,7 +21,7 @@ x-runtime: &runtime
       bind:
         create_host_path: false
     - type: bind
-      source: ../src/rose_sensor_bringup/config
+      source: ${ROSE_SENSOR_CONFIG_DIR:-../src/rose_sensor_bringup/config}
       target: /sensor/install/rose_sensor_bringup/share/rose_sensor_bringup/config
       read_only: true
       bind:
