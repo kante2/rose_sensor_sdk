@@ -4,7 +4,7 @@ from pathlib import Path
 from runpy import run_path
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import yaml
 from launch import LaunchDescription, LaunchService
@@ -21,10 +21,10 @@ class Mid360LaunchTest(unittest.TestCase):
         env = patch.dict(os.environ)
         env.start()
         self.addCleanup(env.stop)
-        for key in ('JETSON_IP', 'ROS_DOMAIN_ID', 'CAMERA_TRANSPORT', 'LIDAR_POINT_PERCENT'):
+        for key in ('JETSON_IP', 'ROS_DOMAIN_ID', 'CAMERA_TRANSPORT', 'LIDAR_POINT_PERCENT', 'ROSE_TF_MODE', 'ROSE_TF_POSE'):
             os.environ.pop(key, None)
 
-    def commands(self, filename, **arguments):
+    def commands(self, filename, *, expected_status=0, **arguments):
         commands = {}
         self.camera_params = {}
 
@@ -47,12 +47,12 @@ class Mid360LaunchTest(unittest.TestCase):
             ),
         ]))
         with patch.object(ExecuteProcess, 'execute', capture):
-            self.assertEqual(service.run(), 0)
+            self.assertEqual(service.run(), expected_status)
         return commands
 
     def test_navigation(self):
         commands = self.commands('navigation_sensors.launch.py')
-        self.assertEqual(set(commands), {'livox_ros_driver2_node'})
+        self.assertEqual(set(commands), {'livox_ros_driver2_node', 'static_transform_publisher'})
         args, env = commands['livox_ros_driver2_node']
         self.assertEqual(env['ROS_DOMAIN_ID'], '1')
         self.assertEqual(env['ROS_LOCALHOST_ONLY'], '0')
@@ -79,6 +79,30 @@ class Mid360LaunchTest(unittest.TestCase):
         self.assertEqual(env['ROS_DOMAIN_ID'], '7')
         self.assertIn('address="192.168.0.42"', env['CYCLONEDDS_URI'])
 
+    def test_missing_x5_starts_no_processes(self):
+        # Simulate empty V4L2 and USB trees even when a camera is plugged in.
+        glob = Path.glob
+
+        def no_devices(path, pattern):
+            if str(path) in ('/sys/class/video4linux', '/sys/bus/usb/devices'):
+                return iter(())
+            return glob(path, pattern)
+
+        with patch.object(Path, 'glob', no_devices):
+            for go2 in ('false', 'true'):
+                with self.subTest(start_go2=go2):
+                    commands = self.commands('navigation_sensors.launch.py', expected_status=1,
+                                             start_camera='true', start_go2=go2)
+                    self.assertEqual(commands, {})
+
+    def test_auto_x5_passes_resolved_device_to_camera(self):
+        detect = Mock(return_value='/dev/video8')
+        with patch('launch.launch_description_sources.load_python_launch_file_as_module',
+                   return_value=SimpleNamespace(find_x5=detect)):
+            self.commands('navigation_sensors.launch.py', start_camera='true')
+        detect.assert_called_once_with()
+        self.assertEqual(self.camera_params['device'], '/dev/video8')
+
     def test_navigation_with_x5(self):
         commands = self.commands('navigation_sensors.launch.py', start_camera='true',
                                  camera_device='/dev/video8', camera_transport='both',
@@ -92,6 +116,26 @@ class Mid360LaunchTest(unittest.TestCase):
         self.assertIn('address="192.168.0.42"', env['CYCLONEDDS_URI'])
         self.assertEqual(env['RMW_IMPLEMENTATION'], commands['livox_ros_driver2_node'][1]['RMW_IMPLEMENTATION'])
 
+    def test_calibration_tf(self):
+        args = dict(start_camera='true', test_pattern='true', domain_id='7', local_ip='127.0.0.1')
+        cmd, env = self.commands('navigation_sensors.launch.py', **args)['python3']
+        self.assertTrue(cmd[0].endswith('/calibration_tf.py'))
+        self.assertEqual(cmd[1], 'sdk')
+        expected = LAUNCH_DIR.parents[3] / 'rose_navigation/autonomy_stack/calibration/profiles/go2_r10/pose.json'
+        self.assertEqual(Path(cmd[2]), expected)
+        self.assertTrue(expected.is_file())
+        self.assertEqual(env['ROS_DOMAIN_ID'], '7')
+        self.assertIn('127.0.0.1', env['CYCLONEDDS_URI'])
+        cmd, _ = self.commands('navigation_sensors.launch.py', tf_mode='pc', **args)['python3']
+        self.assertEqual(cmd[1], 'pc')
+        imu, env = self.commands('navigation_sensors.launch.py', tf_mode='pc', **args)['static_transform_publisher']
+        self.assertEqual(imu[:10], ['--frame-id', 'livox_frame', '--child-frame-id', 'imu_link',
+                                    '--x', '0.011', '--y', '0.02329', '--z', '-0.04412'])
+        self.assertEqual(env['ROS_DOMAIN_ID'], '7')
+        disabled = self.commands('navigation_sensors.launch.py', tf_mode='off', **args)
+        self.assertNotIn('python3', disabled)
+        self.assertNotIn('static_transform_publisher', disabled)
+
     def test_all_sensors(self):
         # Camera/LiDAR-only installations (including Docker) omit the host bridge.
         with patch('launch_ros.substitutions.ExecutableInPackage', return_value='lowstate') as bridge:
@@ -99,7 +143,7 @@ class Mid360LaunchTest(unittest.TestCase):
                                      start_camera='true', test_pattern='true', start_go2='true',
                                      local_ip='192.168.0.22', go2_ip='192.168.123.42', domain_id='7')
         bridge.assert_called_once_with(package='rose_go2_bridge', executable='lowstate')
-        self.assertEqual(set(commands), {'lowstate', 'livox_ros_driver2_node', 'insta360_x5_node'})
+        self.assertEqual(set(commands), {'lowstate', 'livox_ros_driver2_node', 'insta360_x5_node', 'python3', 'static_transform_publisher'})
         self.assertEqual(commands['lowstate'][0], [
             'publish', '--navigation-domain', '7', '--local-ip', '192.168.0.22',
             '--go2-ip', '192.168.123.42'])

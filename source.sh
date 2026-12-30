@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-# Source this file for ROS commands, or run it to watch incoming messages.
+# Load ROS into the calling Bash shell.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    echo 'Use: source ./source.sh' >&2
+    exit 1
+fi
+
 rose_sensor_setup() {
     local -  # Restore the calling shell's options after the ROS setup scripts.
     set +u
@@ -37,15 +42,11 @@ PY
     export JETSON_IP="${network% *}" ROS_DOMAIN_ID="${network##* }"
     export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp ROS_LOCALHOST_ONLY=0
     export CYCLONEDDS_URI="<CycloneDDS><Domain><General><Interfaces><NetworkInterface address=\"$JETSON_IP\"/></Interfaces></General></Domain></CycloneDDS>"
-    if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-        exec /usr/bin/python3 "$project_dir/scripts/monitor.py" "$@"
-    fi
-    printf 'ROSE Sensor SDK | ROS 2 Humble | domain %s | DDS %s\n' "$ROS_DOMAIN_ID" "$JETSON_IP"
 }
 
-if rose_sensor_setup "$@"; then
+if rose_sensor_setup; then
     unset -f rose_sensor_setup
 else
     unset -f rose_sensor_setup
-    return 1 2>/dev/null || exit 1
+    return 1
 fi

@@ -18,6 +18,13 @@ Visualization Manager:
       Style: Points
       Size (Pixels): 2
       Decay Time: 0.25
+    - Class: rviz_default_plugins/Axes
+      Name: IMU axes (imu_link)
+      Enabled: true
+      Value: true
+      Reference Frame: imu_link
+      Length: 0.35
+      Radius: 0.01
     - Class: rose_sensor_view/Imu
       Name: IMU
       Enabled: true
@@ -46,7 +53,7 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz_default_plugins/Orbit
-      Distance: 10
+      Distance: 4
       Pitch: 0.7
       Yaw: 2.6
       Target Frame: <Fixed Frame>

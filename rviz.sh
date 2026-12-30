@@ -3,12 +3,20 @@
 set -e
 cd -- "$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")"
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
-    echo 'Usage: ./rviz.sh [--no-go2] [rviz2 options]'
+    echo 'Usage: ./rviz.sh [--no-go2|--imu-frames] [rviz2 options]'
     echo 'Set CAMERA_TRANSPORT=raw for an uncompressed-only camera.'
     exit 0
 fi
 : "${DISPLAY:?Run ./rviz.sh in a Jetson desktop terminal.}"
 source ./source.sh
+if [[ ${1:-} == --imu-frames ]]; then
+    shift
+    /usr/bin/python3 scripts/imu_frames.py &
+    labels=$!
+    trap 'kill -TERM "$labels" 2>/dev/null || true; wait "$labels" || true' EXIT
+    rviz2 -d "$PWD/src/rose_sensor_bringup/rviz/imu_frames.rviz" "$@"
+    exit 0
+fi
 if [[ ! -f build/livox-install/local_setup.bash ]]; then
     echo 'Build the Livox messages with ./scripts/build.sh lidar first.' >&2
     exit 1

@@ -1,0 +1,13 @@
+# Combined MID-360 + X5 runs use the navigation calibration without running navigation.
+services:
+  sensors:
+    environment:
+      ROSE_TF_MODE: "${ROSE_TF_MODE:-sdk}"
+      ROSE_TF_POSE: /navigation-calibration/pose.json
+    volumes:
+      - type: bind
+        source: ${ROSE_TF_POSE:-../../rose_navigation/autonomy_stack/calibration/profiles/go2_r10/pose.json}
+        target: /navigation-calibration/pose.json
+        read_only: true
+        bind:
+          create_host_path: false

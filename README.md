@@ -19,6 +19,46 @@ Jetson에서 **Livox MID-360의 점군·IMU와 Insta360 X5의 영상**을 ROS 2 
 
 기본 설정에서 Jetson은 압축 영상만 발행합니다. [영상 전송 모드](#노트북에서-영상-받기)에 따라 구독할 토픽을 선택하세요.
 
+## 카메라와 LiDAR의 정적 TF
+
+`both`와 `all`은 센서와 같은 ROS 도메인의 `/tf_static`에 아래 변환을 발행합니다. 시작할 때는 장착대를 수평 바닥에 정지시키고 `Published sensor -> livox_frame` 로그를 기다립니다. 이후에는 IMU 값이 변해도 장착 변환이 고정됩니다.
+
+```text
+sensor
+├── livox_frame   (MID-360 점군과 IMU 원본)
+│   └── imu_link  (내장 IMU 위치)
+└── camera        (보정된 X5 광학 좌표계)
+    └── insta360_link   (영상 헤더, camera와 동일)
+```
+
+- `sensor`는 MID-360 원점을 유지하고 시작 시 안정적인 IMU 가속도 100개의 평균으로 수평을 맞춘 좌표계입니다. ARISE와 같은 회전 순서를 사용합니다. PC와 Jetson의 IMU 초기화 시점이 달라질 수 있으므로 둘 다 초기화될 때까지 정지하세요. 원본 점군이나 메시지의 frame_id는 변경하지 않습니다.
+- `lidar`, `both`, `all`에서 `livox_frame → imu_link`를 발행합니다. MID-360 보정 파일의 `imu^T_laser`를 역변환한 (11, 23.29, −44.12) mm 위치에 RViz 축을 표시합니다. 축 방향은 LiDAR와 같고 `/imu/data`의 기존 `livox_frame` 헤더는 유지합니다.
+- `sensor → camera`에는 보정 파일의 XYZ(m)와 Roll, Pitch, Yaw(rad)를 그대로 사용합니다. 마운트 각도나 Yaw 180°를 추가하지 않습니다.
+- **PC에서 기존 navigation.launch.py를 함께 실행하면** PC가 이미 두 카메라 TF를 발행합니다. 이때는 아래의 `pc` 모드로 Jetson이 `sensor → livox_frame`과 IMU TF만 발행하게 하세요. TF 발행 주체는 자동 전환되지 않습니다.
+
+```bash
+# Jetson 단독
+./scripts/run.sh both
+
+# PC에서 카메라 TF를 발행할 때 (위 명령 대신 한 가지만 실행)
+./scripts/run.sh both tf_mode:=pc
+# Docker 사용 시
+ROSE_TF_MODE=pc ./docker/run.sh both
+```
+
+기본값은 [rose_navigation의 Go2 R10 프로파일](../rose_navigation/autonomy_stack/calibration/profiles/go2_r10/pose.json)입니다. 호스트는 원본을 직접 읽고 Docker는 같은 파일을 읽기 전용으로 연결합니다. SDK의 `data/calibration/go2/pose.json`은 자동으로 읽지 않습니다. 원본을 변경한 뒤에는 센서를 다시 시작하세요. PC에서 따로 저장한 로컬 결과가 원본에 자동 반영되지는 않습니다.
+
+다른 장착 구성이나 SDK 단독 설치에서는 `ROSE_TF_POSE=/절대경로/pose.json`으로 입력 파일을 명시할 수 있습니다. SDK의 TF 발행을 끄려면 `ROSE_TF_MODE=off`를 지정합니다.
+
+`./rviz.sh --imu-frames`로 LiDAR와 내장 IMU의 좌표축을 확대해 비교합니다. 격자 한 칸은 10 mm이고 노란 선은 두 원점을 연결합니다. 표시 거리는 현재 TF에서 계산합니다.
+
+다른 터미널에서 SDK 폴더로 이동한 뒤 확인합니다.
+
+```bash
+source ./source.sh
+ros2 run tf2_ros tf2_echo livox_frame insta360_link
+```
+
 ## 패키지 구성
 
 | 패키지 | 실행 위치 | 역할 |
@@ -246,26 +286,29 @@ cd ~/ROSE-System/rose_sensor_sdk
 `Ctrl+C` 한 번으로 세 프로세스를 종료합니다. 이 명령은 주행 제어기를 시작하지 않습니다.
 별도 `bridge publish`는 기존 도메인 23을 사용합니다. Docker의 `both`는 LiDAR와 X5 전용입니다.
 
-### 새 터미널에서 수신 확인
+### 터미널에서 ROS 명령 실행
+
+`source ./source.sh`는 현재 Bash에 ROS 환경을 적용하고 즉시 프롬프트로 돌아옵니다.
+
+```bash
+source ./source.sh
+ros2 topic list --no-daemon
+./rviz.sh &    # RViz 실행 후에도 같은 터미널에 명령 입력 가능
+```
+
+### 필요할 때 수신 확인
 
 Jetson의 SDK 루트에서 아래 명령 중 하나를 실행합니다. 센서 발행기는 별도 터미널에서 실행 중이어야 합니다.
 
 ```bash
-./source.sh           # 실시간 모니터. Ctrl+C로 모니터만 종료
-./source.sh --once    # 5초간 확인 후 종료
+source ./source.sh
+/usr/bin/python3 scripts/monitor.py # 실시간 모니터. Ctrl+C로 모니터만 종료
+/usr/bin/python3 scripts/monitor.py --once    # 5초간 확인 후 종료
 ```
 
 `PUB`는 발견된 발행자 수, `RATE`는 최근 3초 내 수신 주기, `LAST`는 마지막 메시지 이후 경과 시간입니다.
 `RECEIVING`은 실제 메시지 수신, `WAITING`은 첫 메시지 대기, `NO PUB`은 발행자 미발견, `STALE`은 2초 이상 수신 중단을 뜻합니다.
 `--once`는 모든 표시 토픽이 수신 중이면 0, 하나라도 빠지면 1을 반환합니다. X5 전송 방식에 따라 `--camera-transport raw` 또는 `--camera-transport both`를 지정할 수 있습니다.
-
-현재 Bash 터미널에서 직접 ROS 명령을 사용하려면 아래처럼 환경을 불러옵니다.
-
-```bash
-source ./source.sh
-ros2 topic list --no-daemon
-ros2 topic hz /go2/lowstate
-```
 
 `JETSON_IP`와 `ROS_DOMAIN_ID`를 지정하면 [network.yaml](src/rose_sensor_bringup/config/network.yaml)의 기본값보다 우선합니다. 발행기와 같은 값을 사용하세요.
 
@@ -284,7 +327,7 @@ cd ~/ROSE-System/rose_sensor_sdk
 - 중앙에는 `livox_frame` 기준으로 MID-360 점군과 IMU 가속도·각속도가 표시됩니다.
 - 오른쪽에는 X5 파노라마와 Go2의 tick, 자세(RPY), 발 압력이 표시됩니다. 패널은 최대 10Hz로 갱신하며 센서 발행 주기는 변경하지 않습니다.
 - Go2를 사용하지 않을 때는 `./rviz.sh --no-go2`, X5가 raw만 발행할 때는 `CAMERA_TRANSPORT=raw ./rviz.sh`를 실행합니다.
-- 화면이 비어 있으면 `./source.sh --once`로 각 토픽의 수신 여부를 확인하세요. Go2 패널을 빌드하려면 `./scripts/build.sh bridge`로 메시지 패키지를 먼저 설치합니다.
+- 화면이 비어 있으면 `/usr/bin/python3 scripts/monitor.py --once`로 각 토픽의 수신 여부를 확인하세요. Go2 패널을 빌드하려면 `./scripts/build.sh bridge`로 메시지 패키지를 먼저 설치합니다.
 
 ### X5와 MID-360 공간·시간 보정
 

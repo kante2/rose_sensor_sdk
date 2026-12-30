@@ -1,0 +1,54 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Enabled: true
+  Global Options:
+    Fixed Frame: livox_frame
+    Background Color: 19; 26; 38
+    Frame Rate: 20
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: LiDAR XY plane (10 mm)
+      Enabled: true
+      Cell Size: 0.01
+      Plane Cell Count: 18
+      Color: 110; 151; 179
+      Alpha: 0.22
+      Plane: XY
+    - Class: rviz_default_plugins/Axes
+      Name: LiDAR (livox_frame)
+      Enabled: true
+      Reference Frame: livox_frame
+      Length: 0.024
+      Radius: 0.00065
+    - Class: rviz_default_plugins/Axes
+      Name: IMU (imu_link)
+      Enabled: true
+      Reference Frame: imu_link
+      Length: 0.024
+      Radius: 0.00065
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Origin separation
+      Enabled: true
+      Topic:
+        Value: /rose/imu_frame_comparison
+        Reliability Policy: Reliable
+        Depth: 1
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 0.155
+      Pitch: 0.38
+      Yaw: 2.5
+      Target Frame: livox_frame
+      Focal Point:
+        X: 0.0055
+        Y: 0.0116
+        Z: -0.010
+Window Geometry:
+  Width: 1200
+  Height: 800

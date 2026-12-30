@@ -14,7 +14,8 @@ fi
 compose=(docker compose -f docker-compose.yml)
 case "$1" in
     compile|self-test|lidar|go2) ;;
-    camera|both|all) compose+=(-f camera.yml) ;;
+    camera) compose+=(-f camera.yml) ;;
+    both|all) compose+=(-f camera.yml -f calibration.yml) ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
 esac
