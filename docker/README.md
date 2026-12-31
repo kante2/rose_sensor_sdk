@@ -34,6 +34,9 @@ docker compose -f docker/docker-compose.yml run --rm sensors --show-args
    찾습니다. `v4l2-ctl -d /dev/videoN --list-formats-ext`로 MJPG 2880×1440, 30 fps를 확인합니다.
 3. [Jetson 설정 저장](../README.md#2-네트워크와-카메라-설정-저장)에 따라 `docker/.env`에
    `JETSON_IP`, `ROS_DOMAIN_ID`, `X5_DEVICE`, `CAMERA_TRANSPORT`를 입력합니다.
+   `X5_DEVICE=auto`는 `/dev/v4l/by-id/`에서 X5의 `video-index0` 장치 하나를 찾습니다.
+   여러 대를 연결했거나 ID 링크가 없으면 확인한 캡처 경로를 직접 지정하세요.
+   `unset X5_DEVICE`를 실행하면 Compose가 `docker/.env`의 값을 다시 읽습니다.
    `lidar`만 실행할 때는 `X5_DEVICE`를 생략할 수 있습니다.
 
 같은 센서를 사용하는 기존 발행기를 종료한 뒤 아래 모드 중 하나만 실행합니다.
